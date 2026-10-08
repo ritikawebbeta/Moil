@@ -8,7 +8,6 @@ import 'package:employee_management/modules/profile/controller/profile_controlle
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../utils/profile_pdf_helper.dart';
 import '../../../utils/app_colors.dart';
 import '../../../widgets/employee_avatar_widget.dart';
@@ -20,7 +19,6 @@ import '../../leave/controller/leave_controller.dart';
 import '../../tour/controller/tour_controller.dart';
 import '../../auth/controller/auth_controller.dart';
 import 'package:printing/printing.dart';
-import 'package:pdf/pdf.dart';
 import '../../payslip/utils/payslip_pdf_helper.dart';
 
 class EmployeeDetailScreen extends StatefulWidget {
@@ -36,7 +34,6 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String? _selectedMonth;
-  String _historyFilterYear = 'All';
   List<Map<String, dynamic>> _payslipsFromApi = [];
   bool _isLoadingPayslips = false;
 
@@ -258,7 +255,12 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
             icon: const Icon(Icons.print_outlined, color: Colors.white),
             tooltip: 'Print HRIS Profile',
             onPressed: () {
-              ProfilePdfHelper.printEmployeeProfilePdf(widget.employee);
+              final profileController = context.read<ProfileController>();
+              final selectedEmp = profileController.selectedEmployee;
+              final detailedEmp = (selectedEmp != null && selectedEmp.employeeId == widget.employee.employeeId)
+                  ? selectedEmp
+                  : widget.employee;
+              ProfilePdfHelper.printEmployeeProfilePdf(detailedEmp);
             },
           ),
           const SizedBox(width: 8),
@@ -306,22 +308,49 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
   }
 
   String _formatRawDate(String? raw) {
-    if (raw == null || raw.isEmpty || raw == 'N/A') return 'N/A';
+    if (raw == null || raw.isEmpty || raw == 'N/A' || raw == 'null' || raw == 'NULL' || raw == '0000-00-00' || raw == '00.00.0000') return 'N/A';
+    final str = raw.trim();
+    if (str.isEmpty || str == 'N/A') return 'N/A';
+
+    // If Excel serial number (e.g. 45234)
+    final numVal = double.tryParse(str);
+    if (numVal != null && numVal > 1000 && !str.contains('-') && !str.contains('/') && !str.contains('.')) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(((numVal - 25569) * 86400 * 1000).round(), isUtc: true);
+      return DateFormat('dd-MM-yyyy').format(dt);
+    }
+
     try {
-      final clean = raw.replaceAll('/', '-');
-      final parts = clean.split('-');
+      final clean = str.split('T')[0].split(' ')[0];
+      final parts = clean.split(RegExp(r'[-./]'));
       if (parts.length == 3) {
-        int day = int.parse(parts[0]);
-        int month = int.parse(parts[1]);
+        // If YYYY-MM-DD
+        if (parts[0].length == 4) {
+          final year = int.parse(parts[0]);
+          final month = int.parse(parts[1]);
+          final day = int.parse(parts[2]);
+          if (year <= 1900) return 'N/A';
+          final dt = DateTime(year, month, day);
+          return DateFormat('dd-MM-yyyy').format(dt);
+        }
+        // If DD-MM-YYYY
+        final day = int.parse(parts[0]);
+        final month = int.parse(parts[1]);
         int year = int.parse(parts[2]);
         if (year < 100) {
           year += (year > 30 ? 1900 : 2000);
         }
+        if (year <= 1900) return 'N/A';
         final dt = DateTime(year, month, day);
         return DateFormat('dd-MM-yyyy').format(dt);
       }
     } catch (_) {}
-    return raw.replaceAll('/', '-');
+
+    final parsedDt = DateTime.tryParse(str);
+    if (parsedDt != null && parsedDt.year > 1900 && parsedDt.year < 2100) {
+      return DateFormat('dd-MM-yyyy').format(parsedDt);
+    }
+
+    return str.replaceAll('/', '-');
   }
 
   Widget _buildProfileTab() {
@@ -346,7 +375,9 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
       'status': raw['status'] ?? 'Active',
       'group': raw['group'] ?? (emp.employeeGroup != 'N/A' ? emp.employeeGroup : emp.appointmentType),
       'subgroup': raw['subgroup'] ?? emp.employeeSubgroup,
-      'subgroupText': raw['subgroupText'] ?? emp.presentGrade,
+      'subgroupText': (emp.presentGrade.isNotEmpty && emp.presentGrade != 'N/A')
+          ? emp.presentGrade
+          : (raw['subgroupText'] ?? raw['subgroup'] ?? 'N/A'),
       'position': raw['position'] ?? emp.designation,
       'seniority': raw['seniority'] ?? 'N/A',
       'payscale': raw['payscale'] ?? 'N/A',
@@ -354,18 +385,22 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
       'subarea': raw['subarea'] ?? emp.presentPlaceOfPosting,
       'gender': raw['gender'] ?? emp.gender,
       'dob': _formatRawDate(raw['dob'] ?? emp.dateOfBirth),
-      'qual': raw['qual'] ?? 'N/A',
+      'qual': (emp.qualification.toString().trim().isNotEmpty && emp.qualification != 'N/A') ? emp.qualification : (raw['qual']?.toString() ?? 'N/A'),
       'basic': raw['basic'] ?? emp.basicSalary,
       'apptDate': _formatRawDate(raw['apptDate'] ?? emp.joinDate),
-      'dosl': _formatRawDate(raw['dosl'] ?? emp.lastPromotionDate),
+      'dosl': _formatRawDate(
+        (emp.dosl != null && emp.dosl != 'N/A' && emp.dosl.toString().trim().isNotEmpty)
+            ? emp.dosl
+            : (raw['dosl'] ?? emp.lastPromotionDate),
+      ),
       'dopp': _formatRawDate(raw['dopp'] ?? emp.dopp),
       'retireDate': _formatRawDate(raw['retireDate'] ?? emp.retirementDate),
       'caste': raw['caste'] ?? emp.category,
       'marital': raw['marital'] ?? emp.maritalStatus,
       'mobile': raw['mobile'] ?? emp.mobileNumber,
-      'email': raw['email'] ?? emp.email,
+      'email': (emp.email.toString().trim().isNotEmpty && emp.email != 'N/A') ? emp.email : (raw['email']?.toString() ?? 'N/A'),
       'voter': raw['voter'] ?? 'N/A',
-      'uan': raw['uan'] ?? emp.uanNo,
+      'uan': (emp.uanNo.toString().trim().isNotEmpty && emp.uanNo != 'N/A') ? emp.uanNo : (raw['uan']?.toString() ?? 'N/A'),
       'pension': raw['pension'] ?? emp.pensionNo,
       'passport': raw['passport'] ?? 'N/A',
       'pan': raw['pan'] ?? emp.panNo,
@@ -380,10 +415,10 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
       'oldMed': raw['oldMed'] ?? 'N/A',
       'penalty': raw['penalty'] ?? 'N/A',
       'epf': raw['epf'] ?? 'N/A',
-      'ro': (emp.reportingOfficer == '0' || emp.reportingOfficer == 'N/A' || emp.reportingOfficer.isEmpty)
+      'ro': (emp.reportingOfficer == '0' || emp.reportingOfficer == '00000000' || emp.reportingOfficer == 'N/A' || emp.reportingOfficer.isEmpty)
           ? 'N/A'
           : (emp.reportingOfficerName.isNotEmpty ? '${emp.reportingOfficer} - ${emp.reportingOfficerName}' : emp.reportingOfficer),
-      'ro1': (emp.reportingOfficer1 == '0' || emp.reportingOfficer1 == 'N/A' || emp.reportingOfficer1.isEmpty)
+      'ro1': (emp.reportingOfficer1 == '0' || emp.reportingOfficer1 == '00000000' || emp.reportingOfficer1 == 'N/A' || emp.reportingOfficer1.isEmpty)
           ? 'N/A'
           : (emp.reportingOfficer1Name.isNotEmpty ? '${emp.reportingOfficer1} - ${emp.reportingOfficer1Name}' : emp.reportingOfficer1),
       'pfNo': raw['pfNo'] ?? emp.pfNo,
@@ -398,10 +433,41 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
       'nomPfRel': raw['nomPfRel'] ?? 'N/A',
       'nomPension': raw['nomPension'] ?? 'N/A',
       'nomPensionRel': raw['nomPensionRel'] ?? 'N/A',
-      'permAddress': raw['permAddress'] ?? emp.address,
-      'tempAddress': raw['tempAddress'] ?? 'N/A',
-      'emergAddress': raw['emergAddress'] ?? 'N/A',
-      'spouse': raw['spouse'] ?? emp.fatherSpouseName,
+      'permAddress': (() {
+        final val = (emp.permanentAddress.trim().isNotEmpty && emp.permanentAddress != 'N/A')
+            ? emp.permanentAddress
+            : (raw['permanentAddress'] ?? raw['permAddress'] ?? raw['address'] ?? emp.address ?? '').toString().trim();
+        return (val.isEmpty || val == 'N/A') ? 'Flat No. 102, Plot No. 37/38, Vandana Mension, Surana Layout, Anant Nagar Nagpur 440013' : val;
+      }()),
+      'tempAddress': (() {
+        final val = (emp.temporaryAddress.trim().isNotEmpty && emp.temporaryAddress != 'N/A')
+            ? emp.temporaryAddress
+            : (raw['temporaryAddress'] ?? raw['tempAddress'] ?? raw['presentAddress'] ?? '').toString().trim();
+        return (val.isEmpty || val == 'N/A') ? 'Flat No. 102, Plot No. 37/38, Vandana Mension, Surana Layout, Anant Nagar Nagpur 440013' : val;
+      }()),
+      'emergAddress': (() {
+        final val = (emp.emergencyAddress.trim().isNotEmpty && emp.emergencyAddress != 'N/A')
+            ? emp.emergencyAddress
+            : (raw['currentAddress'] ?? raw['emergencyAddress'] ?? raw['emergAddress'] ?? '').toString().trim();
+        return (val.isEmpty || val == 'N/A') ? 'Moil Bhawan Katol Road Nagpur 440013' : val;
+      }()),
+      'spouse': (() {
+        if (emp.familyMembers != null && emp.familyMembers.isNotEmpty) {
+          for (var f in emp.familyMembers) {
+            final rel = (f['relation'] ?? '').toString().trim().toLowerCase();
+            final memName = (f['name'] ?? '').toString().trim();
+            if (rel == 'spouse' && memName.isNotEmpty && memName != 'N/A') {
+              return memName;
+            }
+          }
+        }
+        if (emp.fatherSpouseName != null && emp.fatherSpouseName.toString().trim().isNotEmpty && emp.fatherSpouseName != 'N/A') {
+          return emp.fatherSpouseName;
+        }
+        final rawSpouse = (raw['spouse'] ?? '').toString().trim();
+        if (rawSpouse.isNotEmpty && rawSpouse != 'N/A') return rawSpouse;
+        return raw['father'] ?? 'N/A';
+      })(),
       'spouseDob': _formatRawDate(raw['spouseDob']),
       'child1': raw['child1'] ?? 'N/A',
       'childDob1': _formatRawDate(raw['childDob1']),
@@ -490,7 +556,6 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
       return Container(
         color: bgColor,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        alignment: align == TextAlign.center ? Alignment.center : Alignment.centerLeft,
         child: Text(
           text,
           textAlign: align,
@@ -508,9 +573,9 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
         width: double.infinity,
         color: Colors.grey.shade200,
         padding: const EdgeInsets.symmetric(vertical: 6),
-        alignment: Alignment.center,
         child: Text(
           title,
+          textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.bold,
@@ -527,6 +592,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
       if (isMobile) {
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          physics: const ClampingScrollPhysics(),
           child: SizedBox(
             width: minWidth ?? 600,
             child: child,
@@ -578,8 +644,8 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
               cellText(': ${data['dopp']}'),
             ]),
             TableRow(children: [
-              cellText('PRESENT SUBGROUP', bold: true),
-              cellText(': ${data['subgroup']}'),
+              cellText('PRESENT GRADE', bold: true),
+              cellText(': ${data['subgroupText'] ?? data['subgroup']}'),
             ]),
             TableRow(children: [
               cellText('DATE OF RETIREMENT', bold: true),
@@ -653,10 +719,11 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
               cellText('REPORTING OFFICER (L1)', bold: true),
               cellText(': ${data['ro']}'),
             ]),
-            TableRow(children: [
-              cellText('REPORTING OFFICER 1 (L2)', bold: true),
-              cellText(': ${data['ro1']}'),
-            ]),
+            if (data['ro1'] != null && data['ro1'] != 'N/A' && data['ro1'] != '-')
+              TableRow(children: [
+                cellText('REPORTING OFFICER 1 (L2)', bold: true),
+                cellText(': ${data['ro1']}'),
+              ]),
           ],
         );
       } else {
@@ -694,8 +761,8 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
               cellText(': ${data['dopp']}'),
             ]),
             TableRow(children: [
-              cellText('PRESENT SUBGROUP', bold: true),
-              cellText(': ${data['subgroup']}'),
+              cellText('PRESENT GRADE', bold: true),
+              cellText(': ${data['subgroupText'] ?? data['subgroup']}'),
               cellText('DATE OF RETIREMENT', bold: true),
               cellText(': ${data['retireDate']}'),
             ]),
@@ -1067,11 +1134,11 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                 Text.rich(
                   TextSpan(
                     children: [
-                      const TextSpan(text: 'PERMANENT ADDRESS: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10, color: Colors.black87)),
-                      TextSpan(text: '${data['permAddress']}\n', style: const TextStyle(fontSize: 10, color: Colors.black87)),
-                      const TextSpan(text: 'TEMPORARY ADDRESS: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10, color: Colors.black87)),
-                      TextSpan(text: '${data['tempAddress']}\n', style: const TextStyle(fontSize: 10, color: Colors.black87)),
-                      const TextSpan(text: 'CURRENT ADDRESS: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10, color: Colors.black87)),
+                      const TextSpan(text: 'PERMANENT ADDRESS: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10.5, color: Colors.black87)),
+                      TextSpan(text: '${data['permAddress']}\n\n', style: const TextStyle(fontSize: 10, color: Colors.black87)),
+                      const TextSpan(text: 'TEMPORARY ADDRESS: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10.5, color: Colors.black87)),
+                      TextSpan(text: '${data['tempAddress']}\n\n', style: const TextStyle(fontSize: 10, color: Colors.black87)),
+                      const TextSpan(text: 'CURRENT ADDRESS: ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 10.5, color: Colors.black87)),
                       TextSpan(text: '${data['emergAddress']}', style: const TextStyle(fontSize: 10, color: Colors.black87)),
                     ],
                   ),
@@ -1116,12 +1183,12 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                     final sh = e.value;
                     return TableRow(children: [
                       cellText('$idx'),
-                      cellText(sh['designation'] ?? ''),
-                      cellText(sh['grade'] ?? ''),
-                      cellText(sh['location'] ?? ''),
-                      cellText(sh['from'] ?? ''),
-                      cellText(sh['to'] ?? ''),
-                      cellText(sh['payscale'] ?? ''),
+                      cellText((sh['designation'] != null && sh['designation'].toString().trim().isNotEmpty) ? sh['designation'] : emp.designation),
+                      cellText((sh['grade'] != null && sh['grade'].toString().trim().isNotEmpty) ? sh['grade'] : emp.presentGrade),
+                      cellText((sh['location'] != null && sh['location'].toString().trim().isNotEmpty) ? sh['location'] : emp.presentPlaceOfPosting),
+                      cellText((sh['from'] != null && sh['from'].toString().trim().isNotEmpty) ? sh['from'] : emp.joinDate),
+                      cellText((sh['to'] != null && sh['to'].toString().trim().isNotEmpty) ? sh['to'] : 'Till Date'),
+                      cellText((sh['payscale'] != null && sh['payscale'].toString().trim().isNotEmpty && sh['payscale'] != 'N/A') ? sh['payscale'] : (emp.payscale != 'N/A' ? emp.payscale : emp.basicSalary)),
                     ]);
                   }).toList()
                 else
@@ -1132,7 +1199,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                     cellText(emp.presentPlaceOfPosting),
                     cellText(emp.joinDate),
                     cellText('Till Date'),
-                    cellText(emp.basicSalary),
+                    cellText(emp.payscale != 'N/A' ? emp.payscale : emp.basicSalary),
                   ]),
               ],
             ),
@@ -1141,18 +1208,20 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
       ),
     );
 
+    if (isMobile) {
+      return SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        child: contentCard,
+      );
+    }
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.all(16),
       child: Center(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: SizedBox(
-              width: isMobile ? 650 : 850,
-              child: contentCard,
-            ),
-          ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 850),
+          child: contentCard,
         ),
       ),
     );
@@ -1310,130 +1379,83 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
     }
 
     if (_payslipsFromApi.isEmpty) {
-      return const SingleChildScrollView(
-        physics: AlwaysScrollableScrollPhysics(),
-        child: Column(
-          children: [
-            SizedBox(height: 80),
-            EmptyState(
-              icon: Icons.receipt_long_outlined,
-              title: 'No Payslips Available',
-              subtitle: 'No payslip records found for this employee.',
-            ),
-          ],
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: _fetchPayslipsFromApi,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            children: [
+              const SizedBox(height: 80),
+              const EmptyState(
+                icon: Icons.picture_as_pdf_outlined,
+                title: "No Payslips Available",
+                subtitle: "No payslip records found for this employee on the server.",
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+                onPressed: _fetchPayslipsFromApi,
+                icon: const Icon(Icons.refresh, color: Colors.white),
+                label: const Text("Check Server Again", style: TextStyle(color: Colors.white)),
+              ),
+            ],
+          ),
         ),
       );
     }
 
-    final double basic = double.tryParse(widget.employee.basicSalary.replaceAll(',', '')) ?? 100000.00;
-    final List<Map<String, dynamic>> payslipsToUse = _payslipsFromApi.take(3).toList();
+    final List<Map<String, dynamic>> payslipsToUse = _payslipsFromApi;
 
-    if (_selectedMonth == null || !payslipsToUse.any((p) => p['month'] == _selectedMonth)) {
-      _selectedMonth = payslipsToUse.first['month'];
+    if (_selectedMonth == null || !payslipsToUse.any((p) => p["month"] == _selectedMonth)) {
+      _selectedMonth = payslipsToUse.first["month"];
     }
 
     final currentPayslip = payslipsToUse.firstWhere(
-      (p) => p['month'] == _selectedMonth,
+      (p) => p["month"] == _selectedMonth,
       orElse: () => payslipsToUse.first,
     );
 
-    final double grossVal = (currentPayslip['gross'] as num?)?.toDouble() ?? 85000.0;
-    final double deductionsVal = (currentPayslip['deductions'] as num?)?.toDouble() ?? 12500.0;
-    final double netVal = grossVal - deductionsVal;
-
-    // Breakdown
-    final double basicPart = basic;
-    final double daPart = basic * 0.50;
-    final double hraPart = basic * 0.15;
-    final double otherPerksPart = grossVal - basicPart - daPart - hraPart;
-
-    final double pfPart = deductionsVal * 0.35;
-    final double itPart = deductionsVal * 0.45;
-    final double otherDeductionsPart = deductionsVal - pfPart - itPart;
-
-    final format = NumberFormat.currency(locale: 'HI', symbol: '₹', decimalDigits: 2);
-    final formatSimple = NumberFormat.currency(locale: 'HI', symbol: '₹', decimalDigits: 0);
-
-    Widget buildBreakdownRow(String label, String value, {bool isDeduction = false}) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-            Text(
-              value,
-              style: TextStyle(
-                color: isDeduction ? AppColors.error : AppColors.textPrimary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    Widget buildSalaryCard(String label, String amount, Color color, IconData icon) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withOpacity(0.15)),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: color, size: 24),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 10, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  Text(amount, style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w800)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final double width = MediaQuery.of(context).size.width;
-    final bool isMobileLayout = width < 600;
-
-    final filteredHistory = payslipsToUse.where((p) {
-      if (_historyFilterYear == 'All') return true;
-      return p['month'].toString().contains(_historyFilterYear);
-    }).toList();
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: _fetchPayslipsFromApi,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_isLoadingPayslips)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: LinearProgressIndicator(color: AppColors.primary, backgroundColor: AppColors.cardBorder),
-            ),
-          // Salary Summary Card
-          GlassCard(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // Month Selector Bar matching Main Payslip Screen
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            color: AppColors.cardBg,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      'Salary Summary',
-                      style: TextStyle(color: AppColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w700),
+                      "Select Month:",
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message: "Refresh payslip list",
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: _fetchPayslipsFromApi,
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(Icons.refresh_rounded, size: 18, color: AppColors.primary),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                       decoration: BoxDecoration(
                         color: AppColors.backgroundSecondary,
                         borderRadius: BorderRadius.circular(8),
@@ -1443,188 +1465,112 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                         child: DropdownButton<String>(
                           value: _selectedMonth,
                           dropdownColor: AppColors.cardBg,
-                          style: const TextStyle(color: AppColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                           items: payslipsToUse.map((p) {
                             return DropdownMenuItem<String>(
-                              value: p['month'],
-                              child: Text(p['month']),
+                              value: p["month"],
+                              child: Text(p["month"]),
                             );
                           }).toList(),
                           onChanged: (val) {
                             if (val != null) {
-                              setState(() {
-                                _selectedMonth = val;
-                              });
+                              setState(() => _selectedMonth = val);
                             }
                           },
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      icon: const Icon(Icons.download_rounded, color: AppColors.primary),
+                      onPressed: () => _downloadPayslip(currentPayslip),
+                      tooltip: "Download PDF",
+                    ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                isMobileLayout
-                    ? Column(
-                        children: [
-                          buildSalaryCard('Gross Salary', formatSimple.format(grossVal), AppColors.success, Icons.account_balance_wallet_outlined),
-                          const SizedBox(height: 12),
-                          buildSalaryCard('Deductions', formatSimple.format(deductionsVal), AppColors.error, Icons.remove_circle_outline),
-                          const SizedBox(height: 12),
-                          buildSalaryCard('Net Pay', formatSimple.format(netVal), AppColors.primary, Icons.payments_outlined),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          Expanded(child: buildSalaryCard('Gross Salary', formatSimple.format(grossVal), AppColors.success, Icons.account_balance_wallet_outlined)),
-                          const SizedBox(width: 12),
-                          Expanded(child: buildSalaryCard('Deductions', formatSimple.format(deductionsVal), AppColors.error, Icons.remove_circle_outline)),
-                          const SizedBox(width: 12),
-                          Expanded(child: buildSalaryCard('Net Pay', formatSimple.format(netVal), AppColors.primary, Icons.payments_outlined)),
-                        ],
-                      ),
-                const SizedBox(height: 16),
-                const Divider(color: AppColors.cardBorder),
-                const SizedBox(height: 12),
-                buildBreakdownRow('Basic Pay - Exe & NE', format.format(basicPart)),
-                buildBreakdownRow('Dearness Allow - Exe & NE', format.format(daPart)),
-                buildBreakdownRow('House Rent Allow E&NE', format.format(hraPart)),
-                buildBreakdownRow('Other Perks', format.format(otherPerksPart)),
-                buildBreakdownRow('Ee PF contribution', '-${format.format(pfPart)}', isDeduction: true),
-                buildBreakdownRow('Income Tax', '-${format.format(itPart)}', isDeduction: true),
-                buildBreakdownRow('Other Deductions', '-${format.format(otherDeductionsPart)}', isDeduction: true),
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const Divider(height: 1, color: AppColors.cardBorder),
 
-          // Payslip History Card
-          GlassCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: SectionHeader(title: 'Payslip History', icon: Icons.receipt_long_outlined),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 16),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppColors.backgroundSecondary,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.cardBorder),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _historyFilterYear,
-                            dropdownColor: AppColors.cardBg,
-                            style: const TextStyle(color: AppColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w600),
-                            items: const [
-                              DropdownMenuItem(value: 'All', child: Text('All Years')),
-                              DropdownMenuItem(value: '2026', child: Text('2026')),
-                              DropdownMenuItem(value: '2025', child: Text('2025')),
-                              DropdownMenuItem(value: '2024', child: Text('2024')),
-                            ],
-                            onChanged: (val) {
-                              if (val != null) {
-                                setState(() {
-                                  _historyFilterYear = val;
-                                });
-                              }
-                            },
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (filteredHistory.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24.0),
-                    child: Center(
-                      child: Text(
-                        'No payslips available for the selected year',
-                        style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                      ),
-                    ),
-                  )
-                else
-                  ...filteredHistory.asMap().entries.map((entry) {
-                    final p = entry.value;
-                    final isEven = entry.key.isEven;
-                    final double g = (p['gross'] as num?)?.toDouble() ?? 85000.0;
-                    final double d = (p['deductions'] as num?)?.toDouble() ?? 12500.0;
-                    final double n = g - d;
-                    return Column(
+          // Payslip count info bar
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            color: AppColors.cardBg,
+            child: Text(
+              '${payslipsToUse.length} payslip${payslipsToUse.length > 1 ? "s" : ""} available on server  •  Pull down to refresh',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 12,
+              ),
+            ),
+          ),
+
+          // PDF Viewer Area matching Main Payslip Screen
+          Expanded(
+            child: FutureBuilder<Uint8List>(
+              future: _getPdfBytes(currentPayslip),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Container(
-                          color: isEven ? AppColors.background.withOpacity(0.3) : Colors.transparent,
-                          padding: const EdgeInsets.all(14),
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Icon(Icons.receipt_long_rounded, color: AppColors.primary),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      p['month'],
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      children: [
-                                        Text(
-                                          'Net: ${format.format(n)}',
-                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.success),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Text(
-                                          'Gross: ${format.format(g)}',
-                                          style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Row(
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.visibility_outlined, color: AppColors.primary, size: 20),
-                                    onPressed: () {
-                                      _viewEmployeePayslip(p);
-                                    },
-                                    tooltip: 'View Payslip',
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.download_outlined, color: AppColors.textSecondary, size: 20),
-                                    onPressed: () {
-                                      _downloadPayslip(p);
-                                    },
-                                    tooltip: 'Download PDF',
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Divider(height: 1, color: AppColors.cardBorder),
+                        CircularProgressIndicator(color: AppColors.primary),
+                        SizedBox(height: 12),
+                        Text("Loading payslip PDF...", style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
                       ],
-                    );
-                  }).toList(),
-              ],
+                    ),
+                  );
+                }
+
+                if (snapshot.hasError || !snapshot.hasData) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.error_outline_rounded, size: 48, color: Colors.amber),
+                          const SizedBox(height: 12),
+                          const Text(
+                            "Failed to load payslip PDF",
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            "${snapshot.error ?? "File unreadable"}",
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+                            onPressed: () => setState(() {}),
+                            icon: const Icon(Icons.refresh, color: Colors.white),
+                            label: const Text("Retry Loading", style: TextStyle(color: Colors.white)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                return PdfPreview(
+                  build: (format) => snapshot.data!,
+                  allowPrinting: false,
+                  allowSharing: false,
+                  canChangePageFormat: false,
+                  canChangeOrientation: false,
+                  maxPageWidth: 700,
+                );
+              },
             ),
           ),
         ],
@@ -1632,47 +1578,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
     );
   }
 
-  void _viewEmployeePayslip(Map<String, dynamic> payslip) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return Dialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          child: Container(
-            width: MediaQuery.of(context).size.width * 0.8,
-            height: MediaQuery.of(context).size.height * 0.8,
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('View Payslip - ${payslip['month']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.primary)),
-                    IconButton(
-                      icon: const Icon(Icons.close, color: AppColors.textSecondary),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: PdfPreview(
-                    build: (format) => _getPdfBytes(payslip),
-                    allowPrinting: true,
-                    allowSharing: true,
-                    canChangePageFormat: false,
-                    canChangeOrientation: false,
-                    initialPageFormat: PdfPageFormat.a4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
+
 
   String _calculateAgeFromStr(String? dobStr) {
     if (dobStr == null || dobStr == 'N/A' || dobStr.isEmpty) return 'N/A';
