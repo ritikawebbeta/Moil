@@ -47,6 +47,7 @@ class EmployeeModel {
   final String employeeGroup;
   final String employeeSubgroup;
   final String dopp;
+  final String dosl;
   final String qualification;
 
   // Bank & Payslip Info
@@ -102,6 +103,7 @@ class EmployeeModel {
     this.employeeGroup = 'N/A',
     this.employeeSubgroup = 'N/A',
     this.dopp = 'N/A',
+    this.dosl = 'N/A',
     this.qualification = 'N/A',
   });
 
@@ -112,10 +114,10 @@ class EmployeeModel {
       fatherSpouseName: json['fatherSpouseName']?.toString() ?? 'N/A',
       designation: json['designation']?.toString() ?? '',
       department: json['department']?.toString() ?? '',
-      presentGrade: json['presentGrade']?.toString() ?? '',
+      presentGrade: json['presentGrade']?.toString() ?? json['employee_subgroup_text']?.toString() ?? '',
       dateOfBirth: json['dateOfBirth']?.toString() ?? '',
       joinDate: json['joinDate']?.toString() ?? '',
-      lastPromotionDate: json['lastPromotionDate']?.toString() ?? '',
+      lastPromotionDate: json['lastPromotionDate']?.toString() ?? json['dosl']?.toString() ?? '',
       appointmentType: json['appointmentType']?.toString() ?? '',
       category: json['category']?.toString() ?? '',
       bloodGroup: json['bloodGroup']?.toString() ?? '',
@@ -153,6 +155,7 @@ class EmployeeModel {
       employeeGroup: json['employeeGroup']?.toString() ?? json['employee_group']?.toString() ?? 'N/A',
       employeeSubgroup: json['employeeSubgroup']?.toString() ?? json['employee_subgroup']?.toString() ?? 'N/A',
       dopp: json['dopp']?.toString() ?? 'N/A',
+      dosl: json['dosl']?.toString() ?? json['lastPromotionDate']?.toString() ?? 'N/A',
       qualification: json['qualification']?.toString() ?? json['qual']?.toString() ?? 'N/A',
     );
   }
@@ -205,6 +208,7 @@ class EmployeeModel {
       'employeeGroup': employeeGroup,
       'employeeSubgroup': employeeSubgroup,
       'dopp': dopp,
+      'dosl': dosl,
     };
   }
 
@@ -218,7 +222,8 @@ class EmployeeModel {
       'dob': dateOfBirth,
       'qual': qualification,
       'apptDate': joinDate,
-      'latPromo': lastPromotionDate,
+      'latPromo': (dosl != 'N/A' && dosl.isNotEmpty) ? dosl : lastPromotionDate,
+      'dosl': (dosl != 'N/A' && dosl.isNotEmpty) ? dosl : lastPromotionDate,
       'group': employeeGroup != 'N/A' ? employeeGroup : appointmentType,
       'subgroup': employeeSubgroup,
       'caste': category,

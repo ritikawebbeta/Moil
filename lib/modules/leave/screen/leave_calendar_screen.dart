@@ -31,10 +31,12 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
   DateTime? _selectedDay;
   CalendarFormat _calendarFormat = CalendarFormat.month;
   String _viewMode = 'Month';
+  int _selectedWeek = 1;
 
   late String _tempViewMode;
   late int _tempMonth;
   late int _tempYear;
+  int _tempWeek = 1;
 
   static final Map<String, String> _mandatoryHolidays = {
     '2025-01-26': 'Republic Day',
@@ -428,45 +430,84 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
     );
   }
 
+  List<String> _getWeekOptions(int year, int month) {
+    final days = DateUtils.getDaysInMonth(year, month);
+    final totalWeeks = (days / 7).ceil();
+    return List.generate(totalWeeks, (i) {
+      final start = i * 7 + 1;
+      final end = ((i + 1) * 7 > days) ? days : (i + 1) * 7;
+      return 'Week ${i + 1} ($start-$end)';
+    });
+  }
+
   Widget _buildTeamCalendarControls() {
     final currentYear = DateTime.now().year;
     final yearOptions = List.generate(currentYear - 2022 + 1, (i) => (2022 + i).toString());
+    final weekOptions = _getWeekOptions(_tempYear, _tempMonth);
+    final safeWeekIndex = (_tempWeek - 1).clamp(0, weekOptions.length - 1);
+    final currentWeekStr = weekOptions[safeWeekIndex];
 
     return GlassCard(
       padding: const EdgeInsets.all(12),
-      child: Row(
-        children: [
-          _buildControlChip(label: 'View:', value: _tempViewMode, options: const ['Month', 'Week'],
-            onSelect: (v) => setState(() => _tempViewMode = v)),
-          const SizedBox(width: 8),
-          _buildControlChip(label: 'Month:', value: DateFormat('MMMM').format(DateTime(2026, _tempMonth)),
-            options: List.generate(12, (i) => DateFormat('MMMM').format(DateTime(2026, i + 1))),
-            onSelect: (v) {
-              final monthIndex = DateFormat('MMMM').parse(v).month;
-              setState(() => _tempMonth = monthIndex);
-            }),
-          const SizedBox(width: 4),
-          _buildControlChip(label: '', value: yearOptions.contains(_tempYear.toString()) ? _tempYear.toString() : currentYear.toString(),
-            options: yearOptions,
-            onSelect: (v) => setState(() => _tempYear = int.parse(v))),
-          const SizedBox(width: 8),
-          GestureDetector(
-            onTap: () {
-              setState(() {
-                _viewMode = _tempViewMode;
-                _focusedDay = DateTime(_tempYear, _tempMonth, 1);
-              });
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: const Text('Apply', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            _buildControlChip(
+              label: 'View:', 
+              value: _tempViewMode, 
+              options: const ['Month', 'Week'],
+              onSelect: (v) => setState(() => _tempViewMode = v),
             ),
-          ),
-        ],
+            if (_tempViewMode == 'Week') ...[
+              const SizedBox(width: 8),
+              _buildControlChip(
+                label: 'Week:',
+                value: currentWeekStr,
+                options: weekOptions,
+                onSelect: (v) {
+                  final weekNum = int.tryParse(v.split(' ')[1]) ?? 1;
+                  setState(() => _tempWeek = weekNum);
+                },
+              ),
+            ],
+            const SizedBox(width: 8),
+            _buildControlChip(
+              label: 'Month:', 
+              value: DateFormat('MMMM').format(DateTime(_tempYear, _tempMonth, 1)),
+              options: List.generate(12, (i) => DateFormat('MMMM').format(DateTime(_tempYear, i + 1, 1))),
+              onSelect: (v) {
+                final monthIndex = DateFormat('MMMM').parse(v).month;
+                setState(() => _tempMonth = monthIndex);
+              },
+            ),
+            const SizedBox(width: 4),
+            _buildControlChip(
+              label: '', 
+              value: yearOptions.contains(_tempYear.toString()) ? _tempYear.toString() : currentYear.toString(),
+              options: yearOptions,
+              onSelect: (v) => setState(() => _tempYear = int.parse(v)),
+            ),
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: () {
+                setState(() {
+                  _viewMode = _tempViewMode;
+                  _selectedWeek = _tempWeek;
+                  _focusedDay = DateTime(_tempYear, _tempMonth, 1);
+                });
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text('Apply', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -508,6 +549,13 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
   Widget _buildTeamCalendarGrid() {
     final daysInMonth = DateUtils.getDaysInMonth(_focusedDay.year, _focusedDay.month);
     final firstDay = DateTime(_focusedDay.year, _focusedDay.month, 1);
+
+    int startDay = 1;
+    int endDay = daysInMonth;
+    if (_viewMode == 'Week') {
+      startDay = ((_selectedWeek - 1) * 7 + 1).clamp(1, daysInMonth);
+      endDay = (_selectedWeek * 7).clamp(1, daysInMonth);
+    }
 
     final auth = context.read<AuthController>();
     final currentUser = auth.user;
@@ -577,7 +625,9 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionHeader(
-            title: '${DateFormat('MMMM yyyy').format(_focusedDay)} Team Calendar',
+            title: _viewMode == 'Week'
+                ? '${DateFormat('MMMM yyyy').format(_focusedDay)} Team Calendar - Week $_selectedWeek ($startDay-$endDay)'
+                : '${DateFormat('MMMM yyyy').format(_focusedDay)} Team Calendar',
             icon: Icons.people_outline_rounded,
           ),
           SingleChildScrollView(
@@ -586,7 +636,7 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Date header row
-                _buildDateHeaderRow(daysInMonth, firstDay),
+                _buildDateHeaderRow(startDay, endDay, firstDay),
                 const Divider(height: 1, color: AppColors.cardBorder),
                 // Team member rows
                 if (teamMembersWithLeaves.isEmpty)
@@ -601,7 +651,7 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
                   ...teamMembersWithLeaves.asMap().entries.map((e) {
                     final name = e.value['name']?.toString() ?? '';
                     final leaveDaysMap = Map<int, Map<String, String>>.from(e.value['leaveDaysMap'] ?? {});
-                    return _buildTeamMemberRow(name, leaveDaysMap, daysInMonth, firstDay, e.key.isEven);
+                    return _buildTeamMemberRow(name, leaveDaysMap, startDay, endDay, firstDay, e.key.isEven);
                   }),
               ],
             ),
@@ -611,7 +661,10 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
     );
   }
 
-  Widget _buildDateHeaderRow(int daysInMonth, DateTime firstDay) {
+  Widget _buildDateHeaderRow(int startDay, int endDay, DateTime firstDay) {
+    final count = endDay - startDay + 1;
+    final colWidth = _viewMode == 'Week' ? 44.0 : 32.0;
+
     return Container(
       color: AppColors.backgroundTertiary,
       child: Row(
@@ -626,15 +679,15 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
             ),
           ),
           // Day columns
-          ...List.generate(daysInMonth, (i) {
-            final day = i + 1;
+          ...List.generate(count, (i) {
+            final day = startDay + i;
             final date = DateTime(firstDay.year, firstDay.month, day);
             final dateKey = DateFormat('yyyy-MM-dd').format(date);
             final isHoliday = _mandatoryHolidays.containsKey(dateKey);
             final isWeekend = date.weekday == DateTime.sunday;
 
             return Container(
-              width: 32,
+              width: colWidth,
               padding: const EdgeInsets.symmetric(vertical: 4),
               color: isHoliday ? AppColors.warning.withOpacity(0.18) : Colors.transparent,
               child: Column(
@@ -664,7 +717,10 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
     );
   }
 
-  Widget _buildTeamMemberRow(String name, Map<int, Map<String, String>> leaveDaysMap, int daysInMonth, DateTime firstDay, bool isEven) {
+  Widget _buildTeamMemberRow(String name, Map<int, Map<String, String>> leaveDaysMap, int startDay, int endDay, DateTime firstDay, bool isEven) {
+    final count = endDay - startDay + 1;
+    final colWidth = _viewMode == 'Week' ? 44.0 : 32.0;
+
     return Column(
       children: [
         Container(
@@ -683,8 +739,8 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
                 ),
               ),
               // Day cells
-              ...List.generate(daysInMonth, (i) {
-                final day = i + 1;
+              ...List.generate(count, (i) {
+                final day = startDay + i;
                 final date = DateTime(firstDay.year, firstDay.month, day);
                 final dateKey = DateFormat('yyyy-MM-dd').format(date);
                 final isHoliday = _mandatoryHolidays.containsKey(dateKey);
@@ -696,7 +752,7 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
                   return Tooltip(
                     message: '$holName (Public Holiday)',
                     child: Container(
-                      width: 32,
+                      width: colWidth,
                       height: 32,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
@@ -731,7 +787,7 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
                   return Tooltip(
                     message: '$name: $type ($status)',
                     child: Container(
-                      width: 32,
+                      width: colWidth,
                       height: 32,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
@@ -757,7 +813,7 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
                 }
 
                 return Container(
-                  width: 32,
+                  width: colWidth,
                   height: 32,
                   decoration: BoxDecoration(
                     color: isWeekend ? AppColors.textHint.withOpacity(0.12) : Colors.transparent,

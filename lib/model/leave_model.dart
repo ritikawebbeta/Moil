@@ -121,6 +121,7 @@ class LeaveModel {
 
 class LeaveBalanceModel {
   final String timeAccount;
+  final String? typeId;
   final DateTime deductionFrom;
   final DateTime deductionTo;
   final double entitlement;
@@ -129,6 +130,7 @@ class LeaveBalanceModel {
 
   const LeaveBalanceModel({
     required this.timeAccount,
+    this.typeId,
     required this.deductionFrom,
     required this.deductionTo,
     required this.entitlement,
@@ -139,6 +141,7 @@ class LeaveBalanceModel {
   factory LeaveBalanceModel.fromJson(Map<String, dynamic> json) {
     return LeaveBalanceModel(
       timeAccount: json['timeAccount']?.toString() ?? '',
+      typeId: json['typeId']?.toString(),
       deductionFrom: DateTime.tryParse(json['deductionFrom']?.toString() ?? '') ?? DateTime(2026, 1, 1),
       deductionTo: DateTime.tryParse(json['deductionTo']?.toString() ?? '') ?? DateTime(2026, 12, 31),
       entitlement: (json['entitlement'] as num?)?.toDouble() ?? 0.0,

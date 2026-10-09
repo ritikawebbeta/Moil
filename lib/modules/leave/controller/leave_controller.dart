@@ -12,17 +12,21 @@ enum LeaveStatus { initial, loading, loaded, error }
 
 class LeaveController extends ChangeNotifier {
   LeaveStatus _status = LeaveStatus.initial;
+  LeaveStatus _approvalStatus = LeaveStatus.initial;
+  bool _approvalsFetched = false;
   List<LeaveModel> _leaves = [];
   List<LeaveBalanceModel> _balances = [];
   List<LeaveModel> _pendingApprovals = [];
   String? _errorMessage;
 
-  DateTime _showFrom = DateTime(2026, 1, 1);
+  DateTime _showFrom = DateTime(DateTime.now().year, 1, 1);
   String _selectedTimeAccount = 'All Types';
-  DateTime _timeAccountShowFrom = DateTime(2021, 1, 1);
+  DateTime _timeAccountShowFrom = DateTime(DateTime.now().year, 1, 1);
   int _activeTabIndex = 0;
 
   LeaveStatus get status => _status;
+  LeaveStatus get approvalStatus => _approvalStatus;
+  bool get approvalsFetched => _approvalsFetched;
   List<LeaveModel> get leaves => _leaves;
   List<LeaveBalanceModel> get balances => _balances;
   List<LeaveModel> get pendingApprovals => _pendingApprovals;
@@ -88,7 +92,17 @@ class LeaveController extends ChangeNotifier {
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded is List) {
-          _leaves = decoded.whereType<Map<String, dynamic>>().map((item) => LeaveModel.fromJson(item)).toList();
+          final List<LeaveModel> uniqueLeaves = [];
+          final Set<String> seenIds = {};
+          for (final item in decoded.whereType<Map<String, dynamic>>()) {
+            final model = LeaveModel.fromJson(item);
+            final key = model.id.isNotEmpty ? model.id : '${model.leaveType}_${model.startDate}_${model.endDate}';
+            if (!seenIds.contains(key)) {
+              seenIds.add(key);
+              uniqueLeaves.add(model);
+            }
+          }
+          _leaves = uniqueLeaves;
           _status = LeaveStatus.loaded;
         } else {
           _status = LeaveStatus.error;
@@ -113,7 +127,17 @@ class LeaveController extends ChangeNotifier {
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded is List) {
-          _balances = decoded.whereType<Map<String, dynamic>>().map((item) => LeaveBalanceModel.fromJson(item)).toList();
+          final List<LeaveBalanceModel> uniqueBalances = [];
+          final Set<String> seenTypes = {};
+          for (final item in decoded.whereType<Map<String, dynamic>>()) {
+            final model = LeaveBalanceModel.fromJson(item);
+            final key = '${model.timeAccount.toLowerCase().trim()}_${model.typeId ?? ''}';
+            if (!seenTypes.contains(key)) {
+              seenTypes.add(key);
+              uniqueBalances.add(model);
+            }
+          }
+          _balances = uniqueBalances;
           notifyListeners();
         }
       }
@@ -154,9 +178,11 @@ class LeaveController extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchPendingApprovals() async {
-    _status = LeaveStatus.loading;
-    notifyListeners();
+  Future<void> fetchPendingApprovals({bool showLoading = true}) async {
+    if (showLoading) {
+      _approvalStatus = LeaveStatus.loading;
+      notifyListeners();
+    }
 
     try {
       final token = await _getToken();
@@ -169,22 +195,25 @@ class LeaveController extends ChangeNotifier {
         final decoded = jsonDecode(response.body);
         if (decoded is List) {
           _pendingApprovals = decoded.whereType<Map<String, dynamic>>().map((item) => LeaveModel.fromJson(item)).toList();
-          _status = LeaveStatus.loaded;
+          _approvalStatus = LeaveStatus.loaded;
+          _approvalsFetched = true;
         } else {
-          _status = LeaveStatus.error;
+          _approvalStatus = LeaveStatus.error;
         }
       } else {
-        _status = LeaveStatus.error;
+        _approvalStatus = LeaveStatus.error;
       }
     } catch (e) {
-      _status = LeaveStatus.error;
+      _approvalStatus = LeaveStatus.error;
     }
     notifyListeners();
   }
 
   Future<bool> approveLeave(String leaveId, String remarks) async {
+    _lastError = null;
     try {
       final token = await _getToken();
+      final cleanId = leaveId.trim();
       final response = await ApiClient.post(
         Uri.parse('${AppConfig.baseUrl}/api/leaves/approve'),
         headers: {
@@ -192,25 +221,34 @@ class LeaveController extends ChangeNotifier {
           'Authorization': 'Bearer $token',
         },
         body: jsonEncode({
-          'leave_id': leaveId,
+          'leave_id': cleanId,
           'remarks': remarks,
         }),
       );
       if (response.statusCode == 200) {
-        _pendingApprovals.removeWhere((l) => l.id == leaveId || l.id.toString() == leaveId.toString());
+        _pendingApprovals.removeWhere((l) =>
+            l.id.trim() == cleanId ||
+            l.id.toString() == cleanId);
         notifyListeners();
-        fetchPendingApprovals();
+        await fetchPendingApprovals(showLoading: false);
         return true;
       }
+      try {
+        final decoded = jsonDecode(response.body);
+        _lastError = decoded['error']?.toString() ?? decoded['message']?.toString();
+      } catch (_) {}
       return false;
-    } catch (_) {
+    } catch (e) {
+      _lastError = e.toString();
       return false;
     }
   }
 
   Future<bool> rejectLeave(String leaveId, String remarks) async {
+    _lastError = null;
     try {
       final token = await _getToken();
+      final cleanId = leaveId.trim();
       final response = await ApiClient.post(
         Uri.parse('${AppConfig.baseUrl}/api/leaves/reject'),
         headers: {
@@ -218,18 +256,25 @@ class LeaveController extends ChangeNotifier {
           'Authorization': 'Bearer $token',
         },
         body: jsonEncode({
-          'leave_id': leaveId,
+          'leave_id': cleanId,
           'remarks': remarks,
         }),
       );
       if (response.statusCode == 200) {
-        _pendingApprovals.removeWhere((l) => l.id == leaveId || l.id.toString() == leaveId.toString());
+        _pendingApprovals.removeWhere((l) =>
+            l.id.trim() == cleanId ||
+            l.id.toString() == cleanId);
         notifyListeners();
-        fetchPendingApprovals();
+        await fetchPendingApprovals(showLoading: false);
         return true;
       }
+      try {
+        final decoded = jsonDecode(response.body);
+        _lastError = decoded['error']?.toString() ?? decoded['message']?.toString();
+      } catch (_) {}
       return false;
-    } catch (_) {
+    } catch (e) {
+      _lastError = e.toString();
       return false;
     }
   }

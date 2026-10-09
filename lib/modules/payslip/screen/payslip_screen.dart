@@ -147,7 +147,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
       backgroundColor: AppColors.background,
       appBar: CustomAppBar(
         title: 'Payslip',
-        showBack: Navigator.of(context).canPop(),
+        showBack: true,
         actions: currentPayslip != null
             ? [
                 IconButton(
@@ -276,6 +276,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
                         // PDF Viewer Area
                         Expanded(
                           child: FutureBuilder<Uint8List>(
+                            key: ValueKey('${currentPayslip?['fileName']}_${currentPayslip?['month']}'),
                             future: currentPayslip != null ? _getPdfBytes(currentPayslip) : null,
                             builder: (context, snapshot) {
                               if (snapshot.connectionState == ConnectionState.waiting) {

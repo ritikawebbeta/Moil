@@ -1,4 +1,4 @@
-// lib/modules/bottom_nav_bar/screen/bottom_nav_bar_screen.dart
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -219,6 +219,10 @@ class _BottomNavBarScreenState extends State<BottomNavBarScreen> {
             if (didPop) return;
             if (navBarController.selectedIndex != 0) {
               navBarController.setSelectedIndex(0);
+              return;
+            }
+            if (kIsWeb) {
+              // On web, do not pop or exit application
               return;
             }
             final shouldExit = await showDialog<bool>(
@@ -728,13 +732,13 @@ class LeaveStatusPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return const Scaffold(
       backgroundColor: AppColors.background,
       appBar: CustomAppBar(
         title: 'Leave Status',
-        showBack: Navigator.of(context).canPop(),
+        showBack: true,
       ),
-      body: const LeaveStatusScreen(),
+      body: LeaveStatusScreen(),
     );
   }
 }
@@ -744,13 +748,13 @@ class LeaveApplyPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return const Scaffold(
       backgroundColor: AppColors.background,
       appBar: CustomAppBar(
         title: 'Leave Apply',
-        showBack: Navigator.of(context).canPop(),
+        showBack: true,
       ),
-      body: const LeaveApplyScreen(),
+      body: LeaveApplyScreen(),
     );
   }
 }
@@ -760,13 +764,13 @@ class LeaveEncashmentPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return const Scaffold(
       backgroundColor: AppColors.background,
       appBar: CustomAppBar(
         title: 'Leave Encashment',
-        showBack: Navigator.of(context).canPop(),
+        showBack: true,
       ),
-      body: const LeaveEncashmentScreen(),
+      body: LeaveEncashmentScreen(),
     );
   }
 }
@@ -776,13 +780,13 @@ class LeaveCalendarPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return const Scaffold(
       backgroundColor: AppColors.background,
       appBar: CustomAppBar(
         title: 'Leave Calendar',
-        showBack: Navigator.of(context).canPop(),
+        showBack: true,
       ),
-      body: const LeaveCalendarScreen(),
+      body: LeaveCalendarScreen(),
     );
   }
 }
@@ -792,13 +796,13 @@ class LeaveQuotaPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return const Scaffold(
       backgroundColor: AppColors.background,
       appBar: CustomAppBar(
         title: 'Leave Quota',
-        showBack: Navigator.of(context).canPop(),
+        showBack: true,
       ),
-      body: const LeaveBalanceScreen(),
+      body: LeaveBalanceScreen(),
     );
   }
 }

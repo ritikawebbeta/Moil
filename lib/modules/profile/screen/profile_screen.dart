@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../utils/profile_pdf_helper.dart';
 import '../../../utils/app_colors.dart';
 import '../../auth/controller/auth_controller.dart';
+import '../../bottom_nav_bar/controller/bottom_nav_bar_controller.dart';
 import '../controller/profile_controller.dart';
 import '../../../widgets/employee_avatar_widget.dart';
 import '../../../widgets/app_widgets.dart';
@@ -48,22 +49,79 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Consumer2<ProfileController, AuthController>(
-        builder: (context, profileController, authController, _) {
-          if (profileController.isLoading) {
-            return const Center(
-                child: CircularProgressIndicator(color: AppColors.primary));
-          }
+    return Consumer2<ProfileController, AuthController>(
+      builder: (context, profileController, authController, _) {
+        if (profileController.isLoading) {
+          return PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              if (Navigator.of(context).canPop()) {
+                Navigator.of(context).pop();
+                return;
+              }
+              try {
+                final navBar = context.read<BottomNavBarController>();
+                if (navBar.selectedIndex != 0) {
+                  navBar.setSelectedIndex(0);
+                }
+              } catch (_) {}
+            },
+            child: const Scaffold(
+              backgroundColor: AppColors.background,
+              appBar: CustomAppBar(
+                title: 'My Profile',
+                showBack: true,
+              ),
+              body: Center(
+                child: CircularProgressIndicator(color: AppColors.primary),
+              ),
+            ),
+          );
+        }
 
-          final emp = profileController.employee;
+        final emp = profileController.employee;
 
-          return Scaffold(
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            if (_isEditing) {
+              setState(() => _isEditing = false);
+              return;
+            }
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+              return;
+            }
+            try {
+              final navBar = context.read<BottomNavBarController>();
+              if (navBar.selectedIndex != 0) {
+                navBar.setSelectedIndex(0);
+              }
+            } catch (_) {}
+          },
+          child: Scaffold(
             backgroundColor: AppColors.background,
             appBar: CustomAppBar(
               title: 'My Profile',
-              showBack: false,
+              showBack: true,
+              onBackPressed: () {
+                if (_isEditing) {
+                  setState(() => _isEditing = false);
+                  return;
+                }
+                if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                  return;
+                }
+                try {
+                  final navBar = context.read<BottomNavBarController>();
+                  if (navBar.selectedIndex != 0) {
+                    navBar.setSelectedIndex(0);
+                  }
+                } catch (_) {}
+              },
               actions: [
                 if (emp != null)
                   IconButton(
@@ -80,24 +138,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ? const Center(
                     child: Text(
                       'No profile data available.',
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
-                  )
-                : _isEditing
-                    ? _buildEditForm()
-                    : SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          children: [
-                            _buildEmployeeInfo(emp),
-                            const SizedBox(height: 16),
-                            _buildActions(authController),
-                          ],
-                        ),
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                )
+              : _isEditing
+                  ? _buildEditForm()
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: [
+                          _buildEmployeeInfo(emp),
+                          const SizedBox(height: 16),
+                          _buildActions(authController),
+                        ],
                       ),
-          );
-        },
-      ),
+                    ),
+          ),
+        );
+      },
     );
   }
 
@@ -115,7 +173,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       'status': raw['status'] ?? 'Active',
       'group': raw['group'] ?? (emp.employeeGroup != 'N/A' ? emp.employeeGroup : emp.appointmentType),
       'subgroup': raw['subgroup'] ?? emp.employeeSubgroup,
-      'subgroupText': raw['subgroupText'] ?? emp.presentGrade,
+      'subgroupText': (emp.presentGrade.isNotEmpty && emp.presentGrade != 'N/A')
+          ? emp.presentGrade
+          : (raw['subgroupText'] ?? raw['subgroup'] ?? 'N/A'),
       'position': raw['position'] ?? emp.designation,
       'seniority': raw['seniority'] ?? 'N/A',
       'payscale': raw['payscale'] ?? 'N/A',
@@ -126,7 +186,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       'qual': (emp.qualification.toString().trim().isNotEmpty && emp.qualification != 'N/A') ? emp.qualification : (raw['qual']?.toString() ?? 'N/A'),
       'basic': raw['basic'] ?? emp.basicSalary,
       'apptDate': _formatRawDate(raw['apptDate'] ?? emp.joinDate),
-      'dosl': _formatRawDate(raw['dosl'] ?? emp.lastPromotionDate),
+      'dosl': _formatRawDate(
+        (emp.dosl != null && emp.dosl != 'N/A' && emp.dosl.toString().trim().isNotEmpty)
+            ? emp.dosl
+            : (raw['dosl'] ?? emp.lastPromotionDate),
+      ),
       'dopp': _formatRawDate(raw['dopp'] ?? emp.dopp),
       'retireDate': _formatRawDate(raw['retireDate'] ?? emp.retirementDate),
       'caste': raw['caste'] ?? emp.category,
@@ -149,10 +213,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       'oldMed': raw['oldMed'] ?? 'N/A',
       'penalty': raw['penalty'] ?? 'N/A',
       'epf': raw['epf'] ?? 'N/A',
-      'ro': (emp.reportingOfficer == '0' || emp.reportingOfficer == 'N/A' || emp.reportingOfficer.isEmpty)
+      'ro': (emp.reportingOfficer == '0' || emp.reportingOfficer == '00000000' || emp.reportingOfficer == 'N/A' || emp.reportingOfficer.isEmpty)
           ? 'N/A'
           : (emp.reportingOfficerName.isNotEmpty ? '${emp.reportingOfficer} - ${emp.reportingOfficerName}' : emp.reportingOfficer),
-      'ro1': (emp.reportingOfficer1 == '0' || emp.reportingOfficer1 == 'N/A' || emp.reportingOfficer1.isEmpty)
+      'ro1': (emp.reportingOfficer1 == '0' || emp.reportingOfficer1 == '00000000' || emp.reportingOfficer1 == 'N/A' || emp.reportingOfficer1.isEmpty)
           ? 'N/A'
           : (emp.reportingOfficer1Name.isNotEmpty ? '${emp.reportingOfficer1} - ${emp.reportingOfficer1Name}' : emp.reportingOfficer1),
       'pfNo': raw['pfNo'] ?? emp.pfNo,
@@ -185,7 +249,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
             : (raw['currentAddress'] ?? raw['emergencyAddress'] ?? raw['emergAddress'] ?? '').toString().trim();
         return (val.isEmpty || val == 'N/A') ? 'Moil Bhawan Katol Road Nagpur 440013' : val;
       }()),
-      'spouse': raw['spouse'] ?? emp.fatherSpouseName,
+      'spouse': (() {
+        if (emp.familyMembers != null && emp.familyMembers.isNotEmpty) {
+          for (var f in emp.familyMembers) {
+            final rel = (f['relation'] ?? '').toString().trim().toLowerCase();
+            final memName = (f['name'] ?? '').toString().trim();
+            if (rel == 'spouse' && memName.isNotEmpty && memName != 'N/A') {
+              return memName;
+            }
+          }
+        }
+        if (emp.fatherSpouseName != null && emp.fatherSpouseName.toString().trim().isNotEmpty && emp.fatherSpouseName != 'N/A') {
+          return emp.fatherSpouseName;
+        }
+        final rawSpouse = (raw['spouse'] ?? '').toString().trim();
+        if (rawSpouse.isNotEmpty && rawSpouse != 'N/A') return rawSpouse;
+        return raw['father'] ?? 'N/A';
+      })(),
       'spouseDob': _formatRawDate(raw['spouseDob']),
       'child1': raw['child1'] ?? 'N/A',
       'childDob1': _formatRawDate(raw['childDob1']),
@@ -274,7 +354,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return Container(
         color: bgColor,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        alignment: align == TextAlign.center ? Alignment.center : Alignment.centerLeft,
         child: Text(
           text,
           textAlign: align,
@@ -292,9 +371,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         width: double.infinity,
         color: Colors.grey.shade200,
         padding: const EdgeInsets.symmetric(vertical: 6),
-        alignment: Alignment.center,
         child: Text(
           title,
+          textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.bold,
@@ -311,6 +390,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (isMobile) {
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          physics: const ClampingScrollPhysics(),
           child: SizedBox(
             width: minWidth ?? 600,
             child: child,
@@ -362,8 +442,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               cellText(': ${data['dopp']}'),
             ]),
             TableRow(children: [
-              cellText('PRESENT SUBGROUP', bold: true),
-              cellText(': ${data['subgroup']}'),
+              cellText('PRESENT GRADE', bold: true),
+              cellText(': ${data['subgroupText'] ?? data['subgroup']}'),
             ]),
             TableRow(children: [
               cellText('DATE OF RETIREMENT', bold: true),
@@ -433,14 +513,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               cellText('PENSION NO', bold: true),
               cellText(': ${data['pension']}'),
             ]),
-            // TableRow(children: [
-            //   cellText('REPORTING OFFICER (L1)', bold: true),
-            //   cellText(': ${data['ro']}'),
-            // ]),
-            // TableRow(children: [
-            //   cellText('REPORTING OFFICER 1 (L2)', bold: true),
-            //   cellText(': ${data['ro1']}'),
-            // ]),
+            TableRow(children: [
+              cellText('REPORTING OFFICER (L1)', bold: true),
+              cellText(': ${data['ro']}'),
+            ]),
+            TableRow(children: [
+              cellText('REPORTING OFFICER 1 (L2)', bold: true),
+              cellText(': ${data['ro1']}'),
+            ]),
           ],
         );
       } else {
@@ -478,8 +558,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               cellText(': ${data['dopp']}'),
             ]),
             TableRow(children: [
-              cellText('PRESENT SUBGROUP', bold: true),
-              cellText(': ${data['subgroup']}'),
+              cellText('PRESENT GRADE', bold: true),
+              cellText(': ${data['subgroupText'] ?? data['subgroup']}'),
               cellText('DATE OF RETIREMENT', bold: true),
               cellText(': ${data['retireDate']}'),
             ]),
@@ -531,12 +611,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               cellText('PENSION NO', bold: true),
               cellText(': ${data['pension']}'),
             ]),
-            // TableRow(children: [
-            //   cellText('REPORTING OFFICER (L1)', bold: true),
-            //   cellText(': ${data['ro']}'),
-            //   cellText('REPORTING OFFICER 1 (L2)', bold: true),
-            //   cellText(': ${data['ro1']}'),
-            // ]),
+            TableRow(children: [
+              cellText('REPORTING OFFICER (L1)', bold: true),
+              cellText(': ${data['ro']}'),
+              cellText('REPORTING OFFICER 1 (L2)', bold: true),
+              cellText(': ${data['ro1']}'),
+            ]),
           ],
         );
       }
@@ -812,13 +892,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     final idx = e.key + 1;
                     final nom = e.value;
                     final pct = nom['percentage'] ?? nom['share'] ?? nom['percentage_of_share'];
-                    final pctStr = pct != null ? '$pct%' : '100%';
+                    final pctStr = (pct != null && pct.toString().isNotEmpty)
+                        ? (pct.toString().endsWith('%') ? pct.toString() : '$pct%')
+                        : '100%';
+                    final benefitStr = (nom['benefit'] ?? nom['benefitType'] ?? 'N/A').toString();
+                    final nameStr = (nom['name'] ?? 'N/A').toString();
+                    final relStr = (nom['relation'] ?? nom['relationship'] ?? 'N/A').toString();
+                    final dobStr = (nom['dob'] != null && nom['dob'].toString().isNotEmpty)
+                        ? nom['dob'].toString()
+                        : (nom['dateOfBirth']?.toString() ?? 'N/A');
+
                     return TableRow(children: [
                       cellText('$idx'),
-                      cellText(nom['benefit'] ?? ''),
-                      cellText(nom['name'] ?? ''),
-                      cellText(nom['relation'] ?? ''),
-                      cellText(nom['dob'] ?? ''),
+                      cellText(benefitStr.isNotEmpty ? benefitStr : 'N/A'),
+                      cellText(nameStr.isNotEmpty ? nameStr : 'N/A'),
+                      cellText(relStr.isNotEmpty ? relStr : 'N/A'),
+                      cellText(dobStr.isNotEmpty ? dobStr : 'N/A'),
                       cellText(pctStr),
                     ]);
                   }).toList()
@@ -926,19 +1015,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     if (isMobile) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: contentCard,
-      );
+      return contentCard;
     } else {
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: SizedBox(
-            width: 850,
-            child: contentCard,
-          ),
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 850),
+          child: contentCard,
         ),
       );
     }
@@ -1144,22 +1226,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   String _formatRawDate(String? raw) {
-    if (raw == null || raw.isEmpty || raw == 'N/A') return 'N/A';
+    if (raw == null || raw.isEmpty || raw == 'N/A' || raw == 'null' || raw == 'NULL' || raw == '0000-00-00' || raw == '00.00.0000') return 'N/A';
+    final str = raw.trim();
+    if (str.isEmpty || str == 'N/A') return 'N/A';
+
+    // If Excel serial number (e.g. 45234)
+    final numVal = double.tryParse(str);
+    if (numVal != null && numVal > 1000 && !str.contains('-') && !str.contains('/') && !str.contains('.')) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(((numVal - 25569) * 86400 * 1000).round(), isUtc: true);
+      return DateFormat('dd-MM-yyyy').format(dt);
+    }
+
     try {
-      final clean = raw.replaceAll('/', '-');
-      final parts = clean.split('-');
+      final clean = str.split('T')[0].split(' ')[0];
+      final parts = clean.split(RegExp(r'[-./]'));
       if (parts.length == 3) {
-        int day = int.parse(parts[0]);
-        int month = int.parse(parts[1]);
+        // If YYYY-MM-DD
+        if (parts[0].length == 4) {
+          final year = int.parse(parts[0]);
+          final month = int.parse(parts[1]);
+          final day = int.parse(parts[2]);
+          if (year <= 1900) return 'N/A';
+          final dt = DateTime(year, month, day);
+          return DateFormat('dd-MM-yyyy').format(dt);
+        }
+        // If DD-MM-YYYY
+        final day = int.parse(parts[0]);
+        final month = int.parse(parts[1]);
         int year = int.parse(parts[2]);
         if (year < 100) {
           year += (year > 30 ? 1900 : 2000);
         }
+        if (year <= 1900) return 'N/A';
         final dt = DateTime(year, month, day);
         return DateFormat('dd-MM-yyyy').format(dt);
       }
     } catch (_) {}
-    return raw.replaceAll('/', '-');
+
+    final parsedDt = DateTime.tryParse(str);
+    if (parsedDt != null && parsedDt.year > 1900 && parsedDt.year < 2100) {
+      return DateFormat('dd-MM-yyyy').format(parsedDt);
+    }
+
+    return str.replaceAll('/', '-');
   }
 
   String _calculateAgeFromStr(String? dobStr) {

@@ -92,6 +92,9 @@ class _LoginScreenState extends State<LoginScreen>
   void initState() {
     super.initState();
     if (kDebugMode) {
+      // _employeeIdController.text = "142";
+      // _passwordController.text = "AAZPC5638D2";
+      
       //RO
       // _employeeIdController.text = "283";
       // _passwordController.text = "1000225";
@@ -170,7 +173,7 @@ class _LoginScreenState extends State<LoginScreen>
           builder: (ctx) => CompulsoryPasswordChangeDialog(
             onSuccess: () {
               if (mounted) {
-                Navigator.pushReplacementNamed(context, '/dashboard');
+                Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (route) => false);
               }
             },
             onCancel: () {
@@ -179,7 +182,7 @@ class _LoginScreenState extends State<LoginScreen>
           ),
         );
       } else {
-        Navigator.pushReplacementNamed(context, '/dashboard');
+        Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (route) => false);
       }
     }
   }
@@ -322,9 +325,52 @@ class _LoginScreenState extends State<LoginScreen>
               validator: (v) =>
                   v == null || v.isEmpty ? 'Password is required' : null,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 14),
 
-            const SizedBox(height: 12),
+            // First-time login helper card
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.primary.withOpacity(0.18)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    color: AppColors.primary,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: RichText(
+                      text: const TextSpan(
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 12.5,
+                          height: 1.4,
+                        ),
+                        children: [
+                          TextSpan(
+                            text: 'Logging in for the first time? ',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          TextSpan(
+                            text: 'Use your PAN number as your password.',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
             // Error Message
             Consumer<AuthController>(
               builder: (context, auth, _) {
@@ -386,16 +432,18 @@ class _LoginScreenState extends State<LoginScreen>
           ),
           textAlign: TextAlign.center,
         ),
-        SizedBox(height: 4),
+        SizedBox(height: 6),
         Text(
-          'Email: moilnagpur@gmail.com\nContact no.: +91 89567 93981',
+          'Moilhr1: moilhr1@moil.nic.in\nMOIL Establishment Head Office: establishment@moil.nic.in',
           style: TextStyle(
-            color: AppColors.textHint,
+            color: AppColors.textPrimary,
             fontSize: 12,
-            height: 1.4,
+            fontWeight: FontWeight.w500,
+            height: 1.5,
           ),
           textAlign: TextAlign.center,
         ),
+        SizedBox(height: 12),
         Text(
           '© 2026 MOIL Limited. All rights reserved.',
           style: TextStyle(

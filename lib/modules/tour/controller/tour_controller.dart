@@ -11,11 +11,15 @@ enum TourStatus { initial, loading, loaded, error }
 
 class TourController extends ChangeNotifier {
   TourStatus _status = TourStatus.initial;
+  TourStatus _approvalStatus = TourStatus.initial;
+  bool _approvalsFetched = false;
   List<TourModel> _tours = [];
   List<TourModel> _pendingApprovals = [];
   String? _errorMessage;
 
   TourStatus get status => _status;
+  TourStatus get approvalStatus => _approvalStatus;
+  bool get approvalsFetched => _approvalsFetched;
   List<TourModel> get tours => _tours;
   List<TourModel> get pendingApprovals => _pendingApprovals;
   String? get errorMessage => _errorMessage;
@@ -111,9 +115,11 @@ class TourController extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchPendingApprovals() async {
-    _status = TourStatus.loading;
-    notifyListeners();
+  Future<void> fetchPendingApprovals({bool showLoading = true}) async {
+    if (showLoading) {
+      _approvalStatus = TourStatus.loading;
+      notifyListeners();
+    }
 
     try {
       final token = await _getToken();
@@ -125,19 +131,22 @@ class TourController extends ChangeNotifier {
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
         _pendingApprovals = data.map((item) => TourModel.fromJson(item)).toList();
-        _status = TourStatus.loaded;
+        _approvalStatus = TourStatus.loaded;
+        _approvalsFetched = true;
       } else {
-        _status = TourStatus.error;
+        _approvalStatus = TourStatus.error;
       }
     } catch (e) {
-      _status = TourStatus.error;
+      _approvalStatus = TourStatus.error;
     }
     notifyListeners();
   }
 
   Future<bool> approveTour(String tourId, String remarks) async {
+    _errorMessage = null;
     try {
       final token = await _getToken();
+      final cleanId = tourId.trim();
       final response = await ApiClient.post(
         Uri.parse('${AppConfig.baseUrl}/api/tours/approve'),
         headers: {
@@ -145,25 +154,35 @@ class TourController extends ChangeNotifier {
           'Authorization': 'Bearer $token',
         },
         body: jsonEncode({
-          'tour_id': tourId,
+          'tour_id': cleanId,
           'remarks': remarks,
         }),
       );
       if (response.statusCode == 200) {
-        _pendingApprovals.removeWhere((t) => t.id == tourId);
-        await fetchTeamCalendar();
+        _pendingApprovals.removeWhere((t) =>
+            t.id.trim() == cleanId ||
+            t.id.toString() == cleanId);
         notifyListeners();
+        await fetchPendingApprovals(showLoading: false);
+        await fetchTeamCalendar();
         return true;
       }
+      try {
+        final decoded = jsonDecode(response.body);
+        _errorMessage = decoded['error']?.toString() ?? decoded['message']?.toString();
+      } catch (_) {}
       return false;
-    } catch (_) {
+    } catch (e) {
+      _errorMessage = e.toString();
       return false;
     }
   }
 
   Future<bool> rejectTour(String tourId, String remarks) async {
+    _errorMessage = null;
     try {
       final token = await _getToken();
+      final cleanId = tourId.trim();
       final response = await ApiClient.post(
         Uri.parse('${AppConfig.baseUrl}/api/tours/reject'),
         headers: {
@@ -171,17 +190,25 @@ class TourController extends ChangeNotifier {
           'Authorization': 'Bearer $token',
         },
         body: jsonEncode({
-          'tour_id': tourId,
+          'tour_id': cleanId,
           'remarks': remarks,
         }),
       );
       if (response.statusCode == 200) {
-        _pendingApprovals.removeWhere((t) => t.id == tourId);
+        _pendingApprovals.removeWhere((t) =>
+            t.id.trim() == cleanId ||
+            t.id.toString() == cleanId);
         notifyListeners();
+        await fetchPendingApprovals(showLoading: false);
         return true;
       }
+      try {
+        final decoded = jsonDecode(response.body);
+        _errorMessage = decoded['error']?.toString() ?? decoded['message']?.toString();
+      } catch (_) {}
       return false;
-    } catch (_) {
+    } catch (e) {
+      _errorMessage = e.toString();
       return false;
     }
   }

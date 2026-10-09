@@ -29,9 +29,9 @@ class _HolidayScreenState extends State<HolidayScreen> {
       length: 2,
       child: Scaffold(
         backgroundColor: AppColors.background,
-        appBar: CustomAppBar(
+        appBar: const CustomAppBar(
           title: 'Holiday Calendar',
-          showBack: Navigator.of(context).canPop(),
+          showBack: true,
         ),
         body: Column(
           children: [

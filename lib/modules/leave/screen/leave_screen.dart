@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../utils/app_colors.dart';
 import '../../auth/controller/auth_controller.dart';
+import '../../bottom_nav_bar/controller/bottom_nav_bar_controller.dart';
 import '../../leave/controller/leave_controller.dart';
 import '../../../widgets/app_widgets.dart';
 import 'leave_status_screen.dart';
@@ -71,28 +72,64 @@ class _LeaveScreenState extends State<LeaveScreen> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Leave Management',
-        showBack: Navigator.of(context).canPop(),
-      ),
-      body: Column(
-        children: [
-          _buildTabBar(),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: const [
-                LeaveStatusScreen(),
-                LeaveBalanceScreen(),
-                LeaveApplyScreen(),
-                LeaveEncashmentScreen(),
-                LeaveCalendarScreen(),
-              ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_tabController.index != 0) {
+          _tabController.animateTo(0);
+          return;
+        }
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+          return;
+        }
+        try {
+          final navBar = context.read<BottomNavBarController>();
+          if (navBar.selectedIndex != 0) {
+            navBar.setSelectedIndex(0);
+          }
+        } catch (_) {}
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: CustomAppBar(
+          title: 'Leave Management',
+          showBack: true,
+          onBackPressed: () {
+            if (_tabController.index != 0) {
+              _tabController.animateTo(0);
+              return;
+            }
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+              return;
+            }
+            try {
+              final navBar = context.read<BottomNavBarController>();
+              if (navBar.selectedIndex != 0) {
+                navBar.setSelectedIndex(0);
+              }
+            } catch (_) {}
+          },
+        ),
+        body: Column(
+          children: [
+            _buildTabBar(),
+            Expanded(
+              child: TabBarView(
+                controller: _tabController,
+                children: const [
+                  LeaveStatusScreen(),
+                  LeaveBalanceScreen(),
+                  LeaveApplyScreen(),
+                  LeaveEncashmentScreen(),
+                  LeaveCalendarScreen(),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -243,6 +243,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget>? actions;
   final bool showBack;
   final Widget? leading;
+  final VoidCallback? onBackPressed;
 
   const CustomAppBar({
     super.key,
@@ -250,6 +251,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions,
     this.showBack = true,
     this.leading,
+    this.onBackPressed,
   });
 
   @override
@@ -262,31 +264,29 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
       foregroundColor: Colors.white,
       elevation: 0,
       leading: leading ??
-          (() {
-            BottomNavBarController? navBar;
-            try { navBar = context.read<BottomNavBarController>(); } catch (_) {}
-
-            if (showBack) {
-              return IconButton(
-                icon: const Icon(Icons.arrow_back_ios_rounded, size: 20, color: Colors.white),
-                onPressed: () {
-                  FocusScope.of(context).unfocus();
-                  if (navBar != null && navBar.selectedIndex != 0) {
-                    navBar.setSelectedIndex(0);
-                  } else if (Navigator.of(context).canPop()) {
-                    Navigator.of(context).pop();
-                  }
-                },
-              );
-            }
-            if (navBar != null && navBar.selectedIndex != 0) {
-              return IconButton(
-                icon: const Icon(Icons.arrow_back_ios_rounded, size: 20, color: Colors.white),
-                onPressed: () => navBar?.setSelectedIndex(0),
-              );
-            }
-            return const SizedBox.shrink();
-          }()),
+          (showBack
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_rounded, size: 20, color: Colors.white),
+                  onPressed: () {
+                    FocusScope.of(context).unfocus();
+                    if (onBackPressed != null) {
+                      onBackPressed!();
+                      return;
+                    }
+                    if (Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                      return;
+                    }
+                    try {
+                      final navBar = context.read<BottomNavBarController>();
+                      if (navBar.selectedIndex != 0) {
+                        navBar.setSelectedIndex(0);
+                        return;
+                      }
+                    } catch (_) {}
+                  },
+                )
+              : null),
       title: Text(
         title,
         style: const TextStyle(

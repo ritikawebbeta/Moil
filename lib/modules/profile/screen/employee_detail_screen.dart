@@ -719,11 +719,10 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
               cellText('REPORTING OFFICER (L1)', bold: true),
               cellText(': ${data['ro']}'),
             ]),
-            if (data['ro1'] != null && data['ro1'] != 'N/A' && data['ro1'] != '-')
-              TableRow(children: [
-                cellText('REPORTING OFFICER 1 (L2)', bold: true),
-                cellText(': ${data['ro1']}'),
-              ]),
+            TableRow(children: [
+              cellText('REPORTING OFFICER 1 (L2)', bold: true),
+              cellText(': ${data['ro1']}'),
+            ]),
           ],
         );
       } else {
@@ -1095,13 +1094,22 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                     final idx = e.key + 1;
                     final nom = e.value;
                     final pct = nom['percentage'] ?? nom['share'] ?? nom['percentage_of_share'];
-                    final pctStr = pct != null ? '$pct%' : '100%';
+                    final pctStr = (pct != null && pct.toString().isNotEmpty)
+                        ? (pct.toString().endsWith('%') ? pct.toString() : '$pct%')
+                        : '100%';
+                    final benefitStr = (nom['benefit'] ?? nom['benefitType'] ?? 'N/A').toString();
+                    final nameStr = (nom['name'] ?? 'N/A').toString();
+                    final relStr = (nom['relation'] ?? nom['relationship'] ?? 'N/A').toString();
+                    final dobStr = (nom['dob'] != null && nom['dob'].toString().isNotEmpty)
+                        ? nom['dob'].toString()
+                        : (nom['dateOfBirth']?.toString() ?? 'N/A');
+
                     return TableRow(children: [
                       cellText('$idx'),
-                      cellText(nom['benefit'] ?? ''),
-                      cellText(nom['name'] ?? ''),
-                      cellText(nom['relation'] ?? ''),
-                      cellText(nom['dob'] ?? ''),
+                      cellText(benefitStr.isNotEmpty ? benefitStr : 'N/A'),
+                      cellText(nameStr.isNotEmpty ? nameStr : 'N/A'),
+                      cellText(relStr.isNotEmpty ? relStr : 'N/A'),
+                      cellText(dobStr.isNotEmpty ? dobStr : 'N/A'),
                       cellText(pctStr),
                     ]);
                   }).toList()
@@ -1515,6 +1523,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
           // PDF Viewer Area matching Main Payslip Screen
           Expanded(
             child: FutureBuilder<Uint8List>(
+              key: ValueKey('${currentPayslip['fileName']}_${currentPayslip['month']}'),
               future: _getPdfBytes(currentPayslip),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {

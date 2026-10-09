@@ -51,13 +51,30 @@ class HolidayController extends ChangeNotifier {
 
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
-        _holidays = data.map((item) => HolidayModel(
-          id: item['id'] ?? '',
-          name: item['name'] ?? '',
-          date: DateTime.tryParse(item['date'] ?? '') ?? DateTime.now(),
-          type: item['type'] ?? 'Optional',
-          isNational: item['type'] == 'Mandatory',
-        )).toList();
+        final List<HolidayModel> loadedList = [];
+        final Set<String> seenKeys = {};
+
+        for (final item in data) {
+          final name = (item['name'] ?? '').toString().trim();
+          if (name.isEmpty) continue;
+
+          final dateParsed = DateTime.tryParse(item['date'] ?? '') ?? DateTime.now();
+          final dateKey = '${dateParsed.year}-${dateParsed.month.toString().padLeft(2, '0')}-${dateParsed.day.toString().padLeft(2, '0')}';
+          final type = (item['type'] ?? 'Optional').toString().trim();
+          final dedupeKey = '${name.toLowerCase()}_${dateKey}';
+
+          if (!seenKeys.contains(dedupeKey)) {
+            seenKeys.add(dedupeKey);
+            loadedList.add(HolidayModel(
+              id: item['id']?.toString() ?? '',
+              name: name,
+              date: dateParsed,
+              type: type,
+              isNational: type == 'Mandatory',
+            ));
+          }
+        }
+        _holidays = loadedList;
       }
     } catch (_) {}
     _isLoading = false;

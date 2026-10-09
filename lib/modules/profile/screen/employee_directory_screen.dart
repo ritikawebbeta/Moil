@@ -8,7 +8,6 @@ import '../../../model/employee_model.dart';
 import '../controller/profile_controller.dart';
 import 'employee_detail_screen.dart';
 import '../../../widgets/employee_avatar_widget.dart';
-import '../utils/profile_pdf_helper.dart';
 
 class EmployeeDirectoryScreen extends StatefulWidget {
   const EmployeeDirectoryScreen({super.key});
@@ -55,18 +54,9 @@ class _EmployeeDirectoryScreenState extends State<EmployeeDirectoryScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
+      appBar: const CustomAppBar(
         title: 'Employee Directory',
-        showBack: Navigator.of(context).canPop(),
-        // actions: [
-        //   IconButton(
-        //     icon: Icon(_isTableView ? Icons.grid_view_rounded : Icons.table_chart_rounded),
-        //     tooltip: _isTableView ? 'Switch to Card List' : 'Switch to Table View',
-        //     color: AppColors.primary,
-        //     onPressed: () => setState(() => _isTableView = !_isTableView),
-        //   ),
-        //   const SizedBox(width: 8),
-        // ],
+        showBack: true,
       ),
       body: Stack(
         children: [
@@ -332,21 +322,11 @@ class _EmployeeDirectoryScreenState extends State<EmployeeDirectoryScreen> {
               padding: const EdgeInsets.all(14),
               child: Row(
                 children: [
-                  ClipRRect(
+                  EmployeeAvatarWidget(
+                    empNo: emp.employeeId,
+                    width: 48,
+                    height: 48,
                     borderRadius: BorderRadius.circular(24),
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.08),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.primary.withOpacity(0.15)),
-                      ),
-                      child: (() {
-                        final id = emp.employeeId.trim().replaceAll(RegExp('^0+'), '');
-                       
-                      }()),
-                    ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -590,78 +570,157 @@ class _EmployeeDirectoryScreenState extends State<EmployeeDirectoryScreen> {
           if (totalItems > 0) ...[
             const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppColors.primary.withOpacity(0.12)),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Showing ${startIndex + 1}–${startIndex + displayedEmployees.length} of $totalItems employees',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
-                  ),
-                  Row(
-                    children: [
-                      if (startIndex + displayedEmployees.length < totalItems) ...[
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
-                          icon: const Icon(Icons.add_rounded, size: 14),
-                          label: const Text('Show More (+15)'),
-                          onPressed: () {
-                            setState(() {
-                              _pageSize += 15;
-                            });
-                          },
+              child: MediaQuery.of(context).size.width < 650
+                  ? Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Showing ${startIndex + 1}–${startIndex + displayedEmployees.length} of $totalItems',
+                              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                            ),
+                            DropdownButton<int>(
+                              value: [15, 30, 50, 100].contains(_pageSize) ? _pageSize : 15,
+                              underline: const SizedBox(),
+                              isDense: true,
+                              style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.bold),
+                              items: const [
+                                DropdownMenuItem(value: 15, child: Text('15 / page')),
+                                DropdownMenuItem(value: 30, child: Text('30 / page')),
+                                DropdownMenuItem(value: 50, child: Text('50 / page')),
+                                DropdownMenuItem(value: 100, child: Text('100 / page')),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() {
+                                    _pageSize = val;
+                                    _currentPage = 1;
+                                  });
+                                }
+                              },
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (startIndex + displayedEmployees.length < totalItems) ...[
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  textStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                ),
+                                icon: const Icon(Icons.add_rounded, size: 12),
+                                label: const Text('More (+15)'),
+                                onPressed: () {
+                                  setState(() {
+                                    _pageSize += 15;
+                                  });
+                                },
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            IconButton(
+                              icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              color: safePage > 1 ? AppColors.primary : AppColors.textHint,
+                              onPressed: safePage > 1 ? () => setState(() => _currentPage--) : null,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Page $safePage of $totalPages',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton(
+                              icon: const Icon(Icons.chevron_right_rounded, size: 20),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              color: safePage < totalPages ? AppColors.primary : AppColors.textHint,
+                              onPressed: safePage < totalPages ? () => setState(() => _currentPage++) : null,
+                            ),
+                          ],
+                        ),
                       ],
-                      IconButton(
-                        icon: const Icon(Icons.chevron_left_rounded, size: 22),
-                        color: safePage > 1 ? AppColors.primary : AppColors.textHint,
-                        onPressed: safePage > 1 ? () => setState(() => _currentPage--) : null,
-                      ),
-                      Text(
-                        'Page $safePage of $totalPages',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.chevron_right_rounded, size: 22),
-                        color: safePage < totalPages ? AppColors.primary : AppColors.textHint,
-                        onPressed: safePage < totalPages ? () => setState(() => _currentPage++) : null,
-                      ),
-                      const SizedBox(width: 8),
-                      DropdownButton<int>(
-                        value: [15, 30, 50, 100].contains(_pageSize) ? _pageSize : 15,
-                        underline: const SizedBox(),
-                        style: const TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.bold),
-                        items: const [
-                          DropdownMenuItem(value: 15, child: Text('15 / page')),
-                          DropdownMenuItem(value: 30, child: Text('30 / page')),
-                          DropdownMenuItem(value: 50, child: Text('50 / page')),
-                          DropdownMenuItem(value: 100, child: Text('100 / page')),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() {
-                              _pageSize = val;
-                              _currentPage = 1;
-                            });
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Showing ${startIndex + 1}–${startIndex + displayedEmployees.length} of $totalItems employees',
+                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                        ),
+                        Row(
+                          children: [
+                            if (startIndex + displayedEmployees.length < totalItems) ...[
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                                icon: const Icon(Icons.add_rounded, size: 14),
+                                label: const Text('Show More (+15)'),
+                                onPressed: () {
+                                  setState(() {
+                                    _pageSize += 15;
+                                  });
+                                },
+                              ),
+                              const SizedBox(width: 12),
+                            ],
+                            IconButton(
+                              icon: const Icon(Icons.chevron_left_rounded, size: 22),
+                              color: safePage > 1 ? AppColors.primary : AppColors.textHint,
+                              onPressed: safePage > 1 ? () => setState(() => _currentPage--) : null,
+                            ),
+                            Text(
+                              'Page $safePage of $totalPages',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.chevron_right_rounded, size: 22),
+                              color: safePage < totalPages ? AppColors.primary : AppColors.textHint,
+                              onPressed: safePage < totalPages ? () => setState(() => _currentPage++) : null,
+                            ),
+                            const SizedBox(width: 8),
+                            DropdownButton<int>(
+                              value: [15, 30, 50, 100].contains(_pageSize) ? _pageSize : 15,
+                              underline: const SizedBox(),
+                              style: const TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.bold),
+                              items: const [
+                                DropdownMenuItem(value: 15, child: Text('15 / page')),
+                                DropdownMenuItem(value: 30, child: Text('30 / page')),
+                                DropdownMenuItem(value: 50, child: Text('50 / page')),
+                                DropdownMenuItem(value: 100, child: Text('100 / page')),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() {
+                                    _pageSize = val;
+                                    _currentPage = 1;
+                                  });
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
             ),
           ],
         ],

@@ -449,7 +449,16 @@ class _LeaveStatusScreenState extends State<LeaveStatusScreen> {
     );
   }
 
+  static final List<String> _yearOptions = () {
+    final curYear = DateTime.now().year;
+    final maxYear = curYear + 5;
+    return List.generate(maxYear - 2020 + 1, (index) => (2020 + index).toString());
+  }();
+
   Widget _buildFilterRow(LeaveController controller) {
+    final currentYear = (_tempShowFrom?.year ?? controller.showFrom.year).toString();
+    final defaultYear = DateTime.now().year.toString();
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: const BoxDecoration(
@@ -463,32 +472,17 @@ class _LeaveStatusScreenState extends State<LeaveStatusScreen> {
             style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
           ),
           const SizedBox(width: 8),
-          GestureDetector(
-            onTap: () => _pickDate(controller),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: AppColors.inputBg,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: AppColors.inputBorder),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.calendar_today_outlined,
-                      color: AppColors.primary, size: 14),
-                  const SizedBox(width: 6),
-                  Text(
-                    DateFormat('dd-MM-yyyy').format(_tempShowFrom ?? controller.showFrom),
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          _DropdownChip(
+            value: _yearOptions.contains(currentYear) ? currentYear : defaultYear,
+            items: _yearOptions,
+            onChanged: (v) {
+              if (v != null) {
+                final year = int.tryParse(v) ?? DateTime.now().year;
+                setState(() {
+                  _tempShowFrom = DateTime(year, 1, 1);
+                });
+              }
+            },
           ),
           const SizedBox(width: 12),
           _ApplyButton(onTap: () {
@@ -498,6 +492,7 @@ class _LeaveStatusScreenState extends State<LeaveStatusScreen> {
             });
             final auth = context.read<AuthController>();
             final empId = auth.user?.employeeId ?? '';
+            controller.updateShowFrom(targetDate);
             controller.fetchLeaves(empId, showFromDate: targetDate);
           }),
         ],
@@ -505,51 +500,19 @@ class _LeaveStatusScreenState extends State<LeaveStatusScreen> {
     );
   }
 
-  Future<void> _pickDate(LeaveController controller) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _tempShowFrom ?? controller.showFrom,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(DateTime.now().year + 10),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppColors.primary,
-              onPrimary: Colors.white,
-              surface: AppColors.cardBg,
-              onSurface: AppColors.textPrimary,
-            ),
-          ),
-        child: child ?? const SizedBox(),
-        );
-      },
-    );
-    if (picked != null) {
-      setState(() {
-        _tempShowFrom = picked;
-      });
-    }
-  }
-
   Widget _buildLeaveTable(LeaveController controller) {
-    final showFromDateOnly = DateTime(controller.showFrom.year, controller.showFrom.month, controller.showFrom.day);
+    final selectedYear = controller.showFrom.year;
+    final yearStart = DateTime(selectedYear, 1, 1, 0, 0, 0);
+    final yearEnd = DateTime(selectedYear, 12, 31, 23, 59, 59);
 
     final filteredLeaves = controller.leaves.where((leave) {
-      final leaveEndDateOnly = DateTime(leave.endDate.year, leave.endDate.month, leave.endDate.day);
-      final leaveStartDateOnly = DateTime(leave.startDate.year, leave.startDate.month, leave.startDate.day);
-      return !leaveEndDateOnly.isBefore(showFromDateOnly) || !leaveStartDateOnly.isBefore(showFromDateOnly);
+      final leaveStart = DateTime(leave.startDate.year, leave.startDate.month, leave.startDate.day);
+      final leaveEnd = DateTime(leave.endDate.year, leave.endDate.month, leave.endDate.day, 23, 59, 59);
+      return !leaveEnd.isBefore(yearStart) && !leaveStart.isAfter(yearEnd);
     }).toList();
 
-    // Sort so records from the selected year appear right at the top
-    filteredLeaves.sort((a, b) {
-      final aInYear = a.startDate.year == controller.showFrom.year ? 0 : 1;
-      final bInYear = b.startDate.year == controller.showFrom.year ? 0 : 1;
-      if (aInYear != bInYear) {
-        return aInYear.compareTo(bInYear);
-      }
-      return b.startDate.compareTo(a.startDate);
-    });
+    // Sort descending by start date
+    filteredLeaves.sort((a, b) => b.startDate.compareTo(a.startDate));
 
     final totalCount = filteredLeaves.length;
     final totalPages = (totalCount / 5).ceil().clamp(1, 9999);
@@ -846,6 +809,22 @@ class _LeaveStatusScreenState extends State<LeaveStatusScreen> {
 
   // ─── Time Accounts Overview ──────────────────────────────────────
   Widget _buildTimeAccountsOverview(LeaveController controller) {
+    final availableTypes = <String>{'All Types'};
+    for (var b in controller.balances) {
+      if (b.timeAccount.trim().isNotEmpty) {
+        availableTypes.add(b.timeAccount.trim());
+      }
+    }
+    availableTypes.addAll(['Earned leave', 'Casual Leave', 'HPL', 'Optional Holiday']);
+    final timeAccountOptions = availableTypes.toList();
+
+    final currentDropdownValue = timeAccountOptions.contains(_tempTimeAccount)
+        ? _tempTimeAccount!
+        : (timeAccountOptions.contains(controller.selectedTimeAccount) ? controller.selectedTimeAccount : 'All Types');
+
+    final currentYearValue = (_tempTimeAccountShowFrom?.year ?? controller.timeAccountShowFrom.year).toString();
+    final defaultYear = DateTime.now().year.toString();
+
     return GlassCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -871,13 +850,12 @@ class _LeaveStatusScreenState extends State<LeaveStatusScreen> {
                   const Text('Time Account', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                   const SizedBox(width: 8),
                   _DropdownChip(
-                    value: _tempTimeAccount ?? controller.selectedTimeAccount,
-                    items: const ['All Types', 'Earned leave', 'Casual Leave', 'HPL', 'Optional Holiday'],
+                    value: currentDropdownValue,
+                    items: timeAccountOptions,
                     onChanged: (v) {
                       if (v != null) {
                         setState(() {
                           _tempTimeAccount = v;
-                          controller.updateSelectedTimeAccount(v);
                         });
                       }
                     },
@@ -885,33 +863,28 @@ class _LeaveStatusScreenState extends State<LeaveStatusScreen> {
                   const SizedBox(width: 16),
                   const Text('Show from', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                   const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () => _pickTimeAccountDate(controller),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: AppColors.inputBg,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: AppColors.inputBorder),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.calendar_today_outlined, color: AppColors.primary, size: 12),
-                          const SizedBox(width: 4),
-                          Text(DateFormat('dd-MM-yyyy').format(_tempTimeAccountShowFrom ?? controller.timeAccountShowFrom), style: const TextStyle(color: AppColors.textPrimary, fontSize: 12)),
-                        ],
-                      ),
-                    ),
+                  _DropdownChip(
+                    value: _yearOptions.contains(currentYearValue) ? currentYearValue : defaultYear,
+                    items: _yearOptions,
+                    onChanged: (v) {
+                      if (v != null) {
+                        final year = int.tryParse(v) ?? DateTime.now().year;
+                        setState(() {
+                          _tempTimeAccountShowFrom = DateTime(year, 1, 1);
+                        });
+                      }
+                    },
                   ),
                   const SizedBox(width: 8),
                   _ApplyButton(onTap: () {
+                    final selAccount = _tempTimeAccount ?? controller.selectedTimeAccount;
+                    final selDate = _tempTimeAccountShowFrom ?? controller.timeAccountShowFrom;
                     setState(() {
-                      final selAccount = _tempTimeAccount ?? controller.selectedTimeAccount;
-                      final selDate = _tempTimeAccountShowFrom ?? controller.timeAccountShowFrom;
-                      controller.updateSelectedTimeAccount(selAccount);
-                      controller.updateTimeAccountShowFrom(selDate);
+                      _tempTimeAccount = selAccount;
+                      _tempTimeAccountShowFrom = selDate;
                     });
+                    controller.updateSelectedTimeAccount(selAccount);
+                    controller.updateTimeAccountShowFrom(selDate);
                   }),
                 ],
               ),
@@ -924,35 +897,27 @@ class _LeaveStatusScreenState extends State<LeaveStatusScreen> {
     );
   }
 
-  Future<void> _pickTimeAccountDate(LeaveController controller) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _tempTimeAccountShowFrom ?? controller.timeAccountShowFrom,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(DateTime.now().year + 10),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: const ColorScheme.light(
-            primary: AppColors.primary,
-            onPrimary: Colors.white,
-            surface: AppColors.cardBg,
-            onSurface: AppColors.textPrimary,
-          ),
-        ),
-        child: child ?? const SizedBox(),
-      ),
-    );
-    if (picked != null) {
-      setState(() {
-        _tempTimeAccountShowFrom = picked;
-      });
-    }
-  }
-
   Widget _buildTimeAccountsTable(LeaveController controller) {
+    final selectedYear = controller.timeAccountShowFrom.year;
+    final yearStart = DateTime(selectedYear, 1, 1, 0, 0, 0);
+    final yearEnd = DateTime(selectedYear, 12, 31, 23, 59, 59);
+    final selectedType = controller.selectedTimeAccount.trim().toLowerCase();
+
     final filteredBalances = controller.balances.where((b) {
-      final matchesType = controller.selectedTimeAccount == 'All Types' || b.timeAccount.toLowerCase() == controller.selectedTimeAccount.toLowerCase();
-      final matchesDate = !b.deductionTo.isBefore(controller.timeAccountShowFrom);
+      final bType = b.timeAccount.trim().toLowerCase();
+      final bool matchesType = selectedType == 'all types' ||
+          selectedType.isEmpty ||
+          bType == selectedType ||
+          (selectedType.contains('earned') && bType.contains('earned')) ||
+          (selectedType.contains('casual') && bType.contains('casual')) ||
+          ((selectedType.contains('hpl') || selectedType.contains('half pay')) && (bType.contains('hpl') || bType.contains('half pay'))) ||
+          ((selectedType.contains('optional') || selectedType.contains('rh') || selectedType.contains('restricted')) && (bType.contains('optional') || bType.contains('rh') || bType.contains('restricted')));
+
+      final deductionFrom = DateTime(b.deductionFrom.year, b.deductionFrom.month, b.deductionFrom.day);
+      final deductionTo = DateTime(b.deductionTo.year, b.deductionTo.month, b.deductionTo.day, 23, 59, 59);
+
+      // Calendar year data only: validity overlaps with 01-01-YYYY to 31-12-YYYY
+      final bool matchesDate = !deductionTo.isBefore(yearStart) && !deductionFrom.isAfter(yearEnd);
       return matchesType && matchesDate;
     }).toList();
 

@@ -47,6 +47,27 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
 
+    if (AppConfig.useLocalMockData) {
+      await Future.delayed(const Duration(milliseconds: 600));
+      _user = UserModel(
+        id: employeeId.trim(),
+        employeeId: employeeId.trim(),
+        name: 'Mock Employee',
+        email: 'mock@moil.gov.in',
+        department: 'HR',
+        designation: 'Officer',
+        role: 'Employee',
+        token: 'mock_token_123',
+        permissions: const ['leave.view', 'leave.apply', 'tour.view', 'tour.apply', 'payslip.view', 'holiday.view'],
+        mustChangePassword: false,
+      );
+      _status = AuthStatus.authenticated;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('auth_user', jsonEncode(_user!.toJson()));
+      notifyListeners();
+      return true;
+    }
+
     try {
       final response = await ApiClient.post(
         Uri.parse('${AppConfig.baseUrl}/api/login'),
@@ -89,8 +110,16 @@ class AuthController extends ChangeNotifier {
         notifyListeners();
         return true;
       } else {
-        final Map<String, dynamic> errorData = jsonDecode(response.body);
-        _errorMessage = errorData['error'] ?? 'Invalid Employee Number or Password';
+        try {
+          final Map<String, dynamic> errorData = jsonDecode(response.body);
+          _errorMessage = errorData['message'] ?? errorData['error'] ?? 'Invalid Employee Number or Password';
+        } catch (_) {
+          if (response.statusCode == 503 || response.statusCode == 502) {
+            _errorMessage = 'Backend API service is currently unavailable. Please try again shortly.';
+          } else {
+            _errorMessage = 'Server error (${response.statusCode}). Please try again later.';
+          }
+        }
         _status = AuthStatus.error;
         notifyListeners();
         return false;

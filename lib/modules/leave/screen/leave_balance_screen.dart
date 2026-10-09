@@ -8,19 +8,28 @@ import '../../../utils/app_colors.dart';
 import '../controller/leave_controller.dart';
 import '../../../widgets/app_widgets.dart';
 
-class LeaveBalanceScreen extends StatelessWidget {
+class LeaveBalanceScreen extends StatefulWidget {
   const LeaveBalanceScreen({super.key});
+
+  @override
+  State<LeaveBalanceScreen> createState() => _LeaveBalanceScreenState();
+}
+
+class _LeaveBalanceScreenState extends State<LeaveBalanceScreen> {
+  String? _tempTimeAccount;
+  DateTime? _tempTimeAccountShowFrom;
 
   @override
   Widget build(BuildContext context) {
     return Consumer<LeaveController>(
       builder: (context, controller, _) {
+        _tempTimeAccount ??= controller.selectedTimeAccount;
+        _tempTimeAccountShowFrom ??= controller.timeAccountShowFrom;
+
         return SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              // _buildBalanceCards(controller),
-              const SizedBox(height: 16),
               _buildTimeAccountsTable(controller),
             ],
           ),
@@ -28,100 +37,6 @@ class LeaveBalanceScreen extends StatelessWidget {
       },
     );
   }
-
-  // Widget _buildBalanceCards(LeaveController controller) {
-  //   if (controller.balances.isEmpty) {
-  //     return const SizedBox.shrink();
-  //   }
-
-  //   final filteredBalances = controller.balances.where((b) {
-  //     final name = b.timeAccount.toLowerCase();
-  //     return name != 'earned leave' && name != 'casual leave';
-  //   }).toList();
-
-  //   if (filteredBalances.isEmpty) {
-  //     return const SizedBox.shrink();
-  //   }
-
-  //   return GridView.builder(
-  //     shrinkWrap: true,
-  //     physics: const NeverScrollableScrollPhysics(),
-  //     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-  //       crossAxisCount: 2,
-  //       crossAxisSpacing: 12,
-  //       mainAxisSpacing: 12,
-  //       childAspectRatio: 1.6,
-  //     ),
-  //     itemCount: filteredBalances.length,
-  //     itemBuilder: (context, index) {
-  //       final balance = filteredBalances[index];
-  //       final color = _getLeaveColor(balance.timeAccount);
-  //       final used = balance.entitlement - balance.entitlementMinusPlanned;
-
-  //       return Container(
-  //         padding: const EdgeInsets.all(14),
-  //         decoration: BoxDecoration(
-  //           color: AppColors.cardBg,
-  //           borderRadius: BorderRadius.circular(14),
-  //           border: Border.all(color: color.withOpacity(0.25)),
-  //           boxShadow: [
-  //             BoxShadow(
-  //               color: Colors.black.withOpacity(0.02),
-  //               blurRadius: 10,
-  //               offset: const Offset(0, 2),
-  //             ),
-  //           ],
-  //         ),
-  //         child: Column(
-  //           crossAxisAlignment: CrossAxisAlignment.start,
-  //           children: [
-  //             Row(
-  //               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-  //               children: [
-  //                 Expanded(
-  //                   child: Text(
-  //                     balance.timeAccount,
-  //                     style: TextStyle(
-  //                       color: color,
-  //                       fontSize: 12,
-  //                       fontWeight: FontWeight.w700,
-  //                     ),
-  //                     overflow: TextOverflow.ellipsis,
-  //                   ),
-  //                 ),
-  //                 Container(
-  //                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-  //                   decoration: BoxDecoration(
-  //                     color: color.withOpacity(0.08),
-  //                     borderRadius: BorderRadius.circular(4),
-  //                   ),
-  //                   child: Text(
-  //                     '${balance.entitlementMinusPlanned.toStringAsFixed(0)} d',
-  //                     style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700),
-  //                   ),
-  //                 ),
-  //               ],
-  //             ),
-  //             const Spacer(),
-  //             Row(
-  //               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-  //               children: [
-  //                 Text(
-  //                   'Used: ${used.toStringAsFixed(1)}',
-  //                   style: const TextStyle(color: AppColors.textSecondary, fontSize: 10, fontWeight: FontWeight.w500),
-  //                 ),
-  //                 Text(
-  //                   'Total: ${balance.entitlement.toStringAsFixed(1)}',
-  //                   style: const TextStyle(color: AppColors.textSecondary, fontSize: 10, fontWeight: FontWeight.w500),
-  //                 ),
-  //               ],
-  //             ),
-  //           ],
-  //         ),
-  //       );
-  //     },
-  //   );
-  // }
 
   Color _getLeaveColor(String type) {
     switch (type.toLowerCase()) {
@@ -138,8 +53,51 @@ class LeaveBalanceScreen extends StatelessWidget {
     }
   }
 
+  static final List<String> _yearOptions = () {
+    final curYear = DateTime.now().year;
+    final maxYear = curYear + 5;
+    return List.generate(maxYear - 2020 + 1, (index) => (2020 + index).toString());
+  }();
+
   Widget _buildTimeAccountsTable(LeaveController controller) {
-    final filteredBalances = controller.balances;
+    final availableTypes = <String>{'All Types'};
+    for (var b in controller.balances) {
+      if (b.timeAccount.trim().isNotEmpty) {
+        availableTypes.add(b.timeAccount.trim());
+      }
+    }
+    availableTypes.addAll(['Earned leave', 'Casual Leave', 'HPL', 'Optional Holiday']);
+    final timeAccountOptions = availableTypes.toList();
+
+    final currentDropdownValue = timeAccountOptions.contains(_tempTimeAccount)
+        ? _tempTimeAccount!
+        : (timeAccountOptions.contains(controller.selectedTimeAccount) ? controller.selectedTimeAccount : 'All Types');
+
+    final currentYearValue = (_tempTimeAccountShowFrom?.year ?? controller.timeAccountShowFrom.year).toString();
+    final defaultYear = DateTime.now().year.toString();
+
+    final selectedYear = controller.timeAccountShowFrom.year;
+    final yearStart = DateTime(selectedYear, 1, 1, 0, 0, 0);
+    final yearEnd = DateTime(selectedYear, 12, 31, 23, 59, 59);
+    final selectedType = controller.selectedTimeAccount.trim().toLowerCase();
+
+    final filteredBalances = controller.balances.where((b) {
+      final bType = b.timeAccount.trim().toLowerCase();
+      final bool matchesType = selectedType == 'all types' ||
+          selectedType.isEmpty ||
+          bType == selectedType ||
+          (selectedType.contains('earned') && bType.contains('earned')) ||
+          (selectedType.contains('casual') && bType.contains('casual')) ||
+          ((selectedType.contains('hpl') || selectedType.contains('half pay')) && (bType.contains('hpl') || bType.contains('half pay'))) ||
+          ((selectedType.contains('optional') || selectedType.contains('rh') || selectedType.contains('restricted')) && (bType.contains('optional') || bType.contains('rh') || bType.contains('restricted')));
+
+      final deductionFrom = DateTime(b.deductionFrom.year, b.deductionFrom.month, b.deductionFrom.day);
+      final deductionTo = DateTime(b.deductionTo.year, b.deductionTo.month, b.deductionTo.day, 23, 59, 59);
+
+      // Calendar year data only: validity overlaps with 01-01-YYYY to 31-12-YYYY
+      final bool matchesDate = !deductionTo.isBefore(yearStart) && !deductionFrom.isAfter(yearEnd);
+      return matchesType && matchesDate;
+    }).toList();
 
     return GlassCard(
       padding: EdgeInsets.zero,
@@ -149,7 +107,98 @@ class LeaveBalanceScreen extends StatelessWidget {
           SectionHeader(
             title: 'Time Accounts',
             icon: Icons.account_balance_wallet_outlined,
-            trailing: _FilterRow(),
+          ),
+          // Filter Bar
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: const BoxDecoration(
+              color: AppColors.backgroundTertiary,
+              border: Border(bottom: BorderSide(color: AppColors.cardBorder)),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Time Account', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.inputBg,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: AppColors.inputBorder),
+                    ),
+                    child: DropdownButton<String>(
+                      value: currentDropdownValue,
+                      isDense: true,
+                      underline: const SizedBox(),
+                      dropdownColor: AppColors.cardBg,
+                      style: const TextStyle(color: AppColors.textPrimary, fontSize: 12),
+                      icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.textSecondary, size: 16),
+                      items: timeAccountOptions.map((item) => DropdownMenuItem(value: item, child: Text(item))).toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setState(() {
+                            _tempTimeAccount = v;
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  const Text('Show from', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.inputBg,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: AppColors.inputBorder),
+                    ),
+                    child: DropdownButton<String>(
+                      value: _yearOptions.contains(currentYearValue) ? currentYearValue : defaultYear,
+                      isDense: true,
+                      underline: const SizedBox(),
+                      dropdownColor: AppColors.cardBg,
+                      style: const TextStyle(color: AppColors.textPrimary, fontSize: 12),
+                      icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.textSecondary, size: 16),
+                      items: _yearOptions.map((item) => DropdownMenuItem(value: item, child: Text(item))).toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          final year = int.tryParse(v) ?? DateTime.now().year;
+                          setState(() {
+                            _tempTimeAccountShowFrom = DateTime(year, 1, 1);
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () {
+                      final selAccount = _tempTimeAccount ?? controller.selectedTimeAccount;
+                      final selDate = _tempTimeAccountShowFrom ?? controller.timeAccountShowFrom;
+                      setState(() {
+                        _tempTimeAccount = selAccount;
+                        _tempTimeAccountShowFrom = selDate;
+                      });
+                      controller.updateSelectedTimeAccount(selAccount);
+                      controller.updateTimeAccountShowFrom(selDate);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text('Apply', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
           // Table
           LayoutBuilder(
@@ -266,27 +315,6 @@ class LeaveBalanceScreen extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-
-}
-
-class _FilterRow extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: AppColors.inputBg,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: AppColors.inputBorder),
-          ),
-          child: const Text('17.06.2026', style: TextStyle(color: AppColors.textSecondary, fontSize: 11)),
-        ),
-      ],
     );
   }
 }
