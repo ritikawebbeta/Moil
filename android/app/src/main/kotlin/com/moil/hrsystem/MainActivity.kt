@@ -1,4 +1,4 @@
-package com.example.employee_management
+package com.moil.hrsystem
 
 import io.flutter.embedding.android.FlutterActivity
 

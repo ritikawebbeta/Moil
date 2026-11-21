@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../../utils/app_colors.dart';
+import '../../../utils/app_date_utils.dart';
 import '../controller/holiday_controller.dart';
 import '../../../widgets/app_widgets.dart';
 
@@ -15,12 +16,30 @@ class HolidayScreen extends StatefulWidget {
 }
 
 class _HolidayScreenState extends State<HolidayScreen> {
+  HolidayController? _holidayController;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _holidayController = context.read<HolidayController>();
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<HolidayController>().fetchHolidays();
+      if (mounted) {
+        final ctrl = context.read<HolidayController>();
+        ctrl.resetFilters(notify: false);
+        ctrl.fetchHolidays();
+      }
     });
+  }
+
+  @override
+  void dispose() {
+    _holidayController?.resetFilters(notify: false);
+    super.dispose();
   }
 
   @override
@@ -36,22 +55,67 @@ class _HolidayScreenState extends State<HolidayScreen> {
         body: Column(
           children: [
             Container(
-              color: AppColors.backgroundSecondary,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: const Border(
+                  bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
               child: TabBar(
                 indicator: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(8),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF0F1538), Color(0xFF1B2261)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF0F1538).withValues(alpha: 0.25),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
                 ),
                 indicatorSize: TabBarIndicatorSize.tab,
-                indicatorPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                indicatorPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 labelColor: Colors.white,
-                unselectedLabelColor: AppColors.textSecondary,
-                labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                dividerColor: AppColors.cardBorder,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                unselectedLabelColor: const Color(0xFF64748B),
+                labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                dividerColor: Colors.transparent,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 tabs: const [
-                  Tab(text: 'Holidays'),
-                  Tab(text: 'Optional Leaves'),
+                  Tab(
+                    height: 42,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.celebration_rounded, size: 16),
+                        SizedBox(width: 8),
+                        Text('Holidays'),
+                      ],
+                    ),
+                  ),
+                  Tab(
+                    height: 42,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.event_available_rounded, size: 16),
+                        SizedBox(width: 8),
+                        Text('Optional Leaves'),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -117,7 +181,7 @@ class _HolidayScreenState extends State<HolidayScreen> {
           Expanded(
             child: _FilterDropdown<int>(
               value: controller.selectedYear,
-              items: const [2025, 2026, 2027, 2028, 2029, 2030],
+              items: AppDateUtils.getDynamicYears(preserveYear: controller.selectedYear),
               itemLabel: (y) => '$y',
               onChanged: controller.setYear,
             ),
@@ -128,7 +192,7 @@ class _HolidayScreenState extends State<HolidayScreen> {
             child: _FilterDropdown<int?>(
               value: controller.selectedMonth,
               items: [null, ...List.generate(12, (i) => i + 1)],
-              itemLabel: (m) => m == null ? 'All Months' : DateFormat('MMMM').format(DateTime(2026, m)),
+              itemLabel: (m) => m == null ? 'All Months' : DateFormat('MMMM').format(DateTime(controller.selectedYear, m)),
               onChanged: controller.setMonth,
             ),
           ),
@@ -141,31 +205,47 @@ class _HolidayScreenState extends State<HolidayScreen> {
     final double width = MediaQuery.of(context).size.width;
     final bool isMobile = width < 600;
 
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
     final holidays = controller.filteredHolidays
         .where((h) => optionalOnly ? h.type == 'Optional' : h.type != 'Optional')
         .toList();
 
-    final national = holidays.where((h) => h.isNational).length;
-    final regional = holidays.where((h) => !h.isNational && h.type != 'Optional').length;
+    final String leftLabel;
+    final String leftValue;
+    final String rightLabel;
+    final String rightValue;
+
+    if (optionalOnly) {
+      final totalOptional = holidays.length;
+      final upcomingOptional = holidays.where((h) => !h.date.isBefore(today)).length;
+      leftLabel = 'Total Optional Leaves';
+      leftValue = '$totalOptional';
+      rightLabel = 'Upcoming Optional Leaves';
+      rightValue = '$upcomingOptional';
+    } else {
+      final nationalHolidays = holidays.where((h) => h.isNational).toList();
+      final totalNational = nationalHolidays.length;
+      final upcomingNational = nationalHolidays.where((h) => !h.date.isBefore(today)).length;
+      leftLabel = 'Total National Holidays';
+      leftValue = '$totalNational';
+      rightLabel = 'Upcoming National Holidays';
+      rightValue = '$upcomingNational';
+    }
 
     if (isMobile) {
       return Column(
         children: [
           Row(
             children: [
-              Expanded(child: _StatChip(label: optionalOnly ? 'Total Optional' : 'Total Holidays', value: '${holidays.length}', color: AppColors.primary)),
+              Expanded(child: _StatChip(label: leftLabel, value: leftValue, color: AppColors.primary)),
             ],
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              if (!optionalOnly) ...[
-                Expanded(child: _StatChip(label: 'National', value: '$national', color: AppColors.success)),
-                const SizedBox(width: 10),
-                Expanded(child: _StatChip(label: 'Regional', value: '$regional', color: AppColors.warning)),
-              ] else ...[
-                Expanded(child: _StatChip(label: 'Restricted', value: '${holidays.length}', color: AppColors.warning)),
-              ],
+              Expanded(child: _StatChip(label: rightLabel, value: rightValue, color: AppColors.success)),
             ],
           ),
         ],
@@ -174,16 +254,9 @@ class _HolidayScreenState extends State<HolidayScreen> {
 
     return Row(
       children: [
-        Expanded(child: _StatChip(label: optionalOnly ? 'Total Optional' : 'Total Holidays', value: '${holidays.length}', color: AppColors.primary)),
-        if (!optionalOnly) ...[
-          const SizedBox(width: 12),
-          Expanded(child: _StatChip(label: 'National', value: '$national', color: AppColors.success)),
-          const SizedBox(width: 12),
-          Expanded(child: _StatChip(label: 'Regional', value: '$regional', color: AppColors.warning)),
-        ] else ...[
-          const SizedBox(width: 12),
-          Expanded(child: _StatChip(label: 'Restricted', value: '${holidays.length}', color: AppColors.warning)),
-        ],
+        Expanded(child: _StatChip(label: leftLabel, value: leftValue, color: AppColors.primary)),
+        const SizedBox(width: 12),
+        Expanded(child: _StatChip(label: rightLabel, value: rightValue, color: AppColors.success)),
       ],
     );
   }
@@ -225,24 +298,47 @@ class _HolidayScreenState extends State<HolidayScreen> {
                     children: [
                       // Date Box
                       Container(
-                        width: 50,
-                        height: 56,
+                        width: 52,
+                        height: 58,
                         decoration: BoxDecoration(
-                          color: isExpired
-                              ? Colors.grey.shade400
-                              : (h.isNational ? AppColors.primary : AppColors.warning),
-                          borderRadius: BorderRadius.circular(10),
+                          gradient: isExpired
+                              ? LinearGradient(
+                                  colors: [Colors.grey.shade400, Colors.grey.shade500],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                )
+                              : (h.isNational
+                                  ? const LinearGradient(
+                                      colors: [AppColors.primary, Color(0xFF3B82F6)],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    )
+                                  : const LinearGradient(
+                                      colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    )),
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: isExpired
+                              ? null
+                              : [
+                                  BoxShadow(
+                                    color: (h.isNational ? AppColors.primary : const Color(0xFFF59E0B)).withOpacity(0.25),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
                               DateFormat('dd').format(h.date),
-                              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800),
+                              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold, height: 1.1),
                             ),
                             Text(
-                              DateFormat('MMM').format(h.date),
-                              style: const TextStyle(color: Colors.white70, fontSize: 10),
+                              DateFormat('MMM').format(h.date).toUpperCase(),
+                              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.5),
                             ),
                           ],
                         ),
@@ -256,35 +352,44 @@ class _HolidayScreenState extends State<HolidayScreen> {
                               h.name,
                               style: TextStyle(
                                 color: isExpired ? Colors.grey.shade500 : AppColors.textPrimary,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
                                 decoration: isExpired ? TextDecoration.lineThrough : null,
                               ),
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               DateFormat('EEEE, dd MMMM yyyy').format(h.date),
                               style: TextStyle(
                                 color: isExpired ? Colors.grey.shade400 : AppColors.textSecondary,
-                                fontSize: 11,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 6),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                               decoration: BoxDecoration(
                                 color: isExpired
                                     ? Colors.grey.withOpacity(0.08)
                                     : (h.isNational
                                         ? AppColors.primary.withOpacity(0.08)
                                         : AppColors.warning.withOpacity(0.08)),
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: isExpired
+                                      ? Colors.grey.withOpacity(0.2)
+                                      : (h.isNational
+                                          ? AppColors.primary.withOpacity(0.2)
+                                          : AppColors.warning.withOpacity(0.2)),
+                                ),
                               ),
                               child: Text(
                                 h.type,
                                 style: TextStyle(
                                   color: isExpired ? Colors.grey.shade500 : (h.isNational ? AppColors.primary : AppColors.warning),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
@@ -376,16 +481,54 @@ class _StatChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.15)),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-      child: Column(
+      child: Row(
         children: [
-          Text(value, style: TextStyle(color: color, fontSize: 22, fontWeight: FontWeight.w800)),
-          Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 11)),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.event_note_rounded, color: color, size: 20),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

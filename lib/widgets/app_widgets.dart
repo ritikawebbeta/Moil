@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../utils/app_colors.dart';
 import '../modules/bottom_nav_bar/controller/bottom_nav_bar_controller.dart';
 import '../modules/auth/controller/auth_controller.dart';
+export 'app_popups.dart';
 
 // ─── Gradient Background ─────────────────────────────────────────
 class GradientBackground extends StatelessWidget {
@@ -44,15 +45,21 @@ class GlassCard extends StatelessWidget {
     return Container(
       margin: margin,
       padding: padding ?? const EdgeInsets.all(16),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.cardBg, // Solid White
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: AppColors.cardBorder, width: 1), // Light border
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 1), // Light border
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: const Color(0xFF0F172A).withValues(alpha: 0.05),
             blurRadius: 16,
             offset: const Offset(0, 4),
+          ),
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.02),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
           ),
         ],
       ),
@@ -69,35 +76,42 @@ class StatusBadge extends StatelessWidget {
 
   String get _displayLabel {
     final clean = status.trim().toUpperCase();
-    if (clean == 'SENT' || clean == 'PENDING L1' || clean == 'PENDING_L1' || clean == 'PENDING' || clean == 'IN PROCESS' || clean == 'IN_PROCESS') {
-      return 'In Process';
+    if (clean == 'IN PROCESS L1' || clean == 'IN PROCESS L2' || clean == 'REJECT L1' || clean == 'REJECT L2' || clean == 'APPROVED') {
+      if (clean == 'IN PROCESS L1') return 'In Process L1';
+      if (clean == 'IN PROCESS L2') return 'In Process L2';
+      if (clean == 'REJECT L1') return 'Reject L1';
+      if (clean == 'REJECT L2') return 'Reject L2';
+      if (clean == 'APPROVED') return 'Approved';
     }
-    if (clean == 'SENT_L2' || clean == 'PENDING L2' || clean == 'PENDING_L2') {
-      return 'Pending L2';
+    if (clean.contains('PENDING FROM L2') || clean.contains('PENDING L2') || clean == 'SENT_L2' || clean.contains('APPROVED BY L1')) {
+      return 'In Process L2';
+    }
+    if (clean.startsWith('PENDING') || clean == 'SENT' || clean == 'IN PROCESS' || clean == 'IN_PROCESS' || clean == 'INPROCESS') {
+      return 'In Process L1';
+    }
+    if (clean.contains('REJECTED BY L2') || clean.contains('REJECT L2') || clean == 'REJECTED_L2') {
+      return 'Reject L2';
+    }
+    if (clean.startsWith('REJECTED') || clean.startsWith('REJECT')) {
+      return 'Reject L1';
+    }
+    if (clean.startsWith('APPROVED') || clean == 'POSTED') {
+      return 'Approved';
     }
     switch (clean) {
       case 'NEW':
         return 'New';
       case 'DRAFT':
-        return 'Raw Version';
+        return 'Draft';
       case 'DELETED':
         return 'Deleted';
       case 'WITHDRAWN':
         return 'Withdrawn';
-      case 'APPROVED':
-        return 'Approved';
-      case 'REJECTED':
-        return 'Rejected';
       case 'ERROR':
         return 'Has Errors';
-      case 'POSTED':
-        return 'Posted';
       case 'STOPPED':
         return 'Stopped Automatically';
       default:
-        if (status.contains('L1') || status.contains('l1')) {
-          return status.replaceAll('L1', '').replaceAll('l1', '').replaceAll('Pending', 'In Process').trim();
-        }
         return status;
     }
   }
@@ -105,23 +119,31 @@ class StatusBadge extends StatelessWidget {
   Color get _bgColor {
     final label = _displayLabel.toUpperCase();
     if (label == 'APPROVED' || label == 'POSTED') {
-      return AppColors.success.withOpacity(0.12);
-    } else if (label == 'IN PROCESS' || label == 'PENDING L2') {
-      return AppColors.warning.withOpacity(0.12);
-    } else if (label == 'REJECTED' || label == 'HAS ERRORS') {
-      return AppColors.error.withOpacity(0.12);
+      return AppColors.success.withValues(alpha: 0.12);
+    } else if (label.startsWith('REJECT') || label == 'HAS ERRORS') {
+      return AppColors.error.withValues(alpha: 0.12);
+    } else if (label == 'IN PROCESS L2') {
+      return const Color(0xFF6366F1).withValues(alpha: 0.12);
+    } else if (label == 'IN PROCESS L1' || label.contains('IN PROCESS') || label.contains('PENDING')) {
+      return AppColors.warning.withValues(alpha: 0.12);
+    } else if (label == 'DRAFT') {
+      return Colors.blueGrey.withValues(alpha: 0.12);
     }
-    return AppColors.info.withOpacity(0.12);
+    return AppColors.info.withValues(alpha: 0.12);
   }
 
   Color get _textColor {
     final label = _displayLabel.toUpperCase();
     if (label == 'APPROVED' || label == 'POSTED') {
       return AppColors.success;
-    } else if (label == 'IN PROCESS' || label == 'PENDING L2') {
-      return AppColors.warning;
-    } else if (label == 'REJECTED' || label == 'HAS ERRORS') {
+    } else if (label.startsWith('REJECT') || label == 'HAS ERRORS') {
       return AppColors.error;
+    } else if (label == 'IN PROCESS L2') {
+      return const Color(0xFF4F46E5);
+    } else if (label == 'IN PROCESS L1' || label.contains('IN PROCESS') || label.contains('PENDING')) {
+      return const Color(0xFFD97706);
+    } else if (label == 'DRAFT') {
+      return Colors.blueGrey.shade700;
     }
     return AppColors.info;
   }
@@ -132,20 +154,42 @@ class StatusBadge extends StatelessWidget {
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: _bgColor,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: _textColor.withOpacity(0.3), width: 1),
+          border: Border.all(color: _textColor.withValues(alpha: 0.3), width: 1.1),
         ),
-        child: Text(
-          _displayLabel,
-          style: TextStyle(
-            color: _textColor,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.3,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 6.5,
+              height: 6.5,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _textColor,
+                boxShadow: [
+                  BoxShadow(
+                    color: _textColor.withValues(alpha: 0.4),
+                    blurRadius: 4,
+                    spreadRadius: 0.5,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              _displayLabel,
+              style: TextStyle(
+                color: _textColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -166,21 +210,21 @@ class LeaveTypeBadge extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: AppColors.primary.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: AppColors.primary.withOpacity(0.15)),
+          color: AppColors.primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.primary.withValues(alpha: 0.18)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.event_note_rounded, color: AppColors.primary, size: 14),
-            const SizedBox(width: 4),
+            const SizedBox(width: 5),
             Text(
               type,
               style: const TextStyle(
                 color: AppColors.primary,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -206,19 +250,25 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: const BoxDecoration(
-        color: AppColors.backgroundTertiary,
+        color: Color(0xFFF8FAFC),
         border: Border(
-          left: BorderSide(color: AppColors.primary, width: 4),
-          bottom: BorderSide(color: AppColors.cardBorder, width: 1),
+          bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1),
         ),
       ),
       child: Row(
         children: [
           if (icon != null) ...[
-            Icon(icon, color: AppColors.primary, size: 18),
-            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon, color: AppColors.primary, size: 16),
+            ),
+            const SizedBox(width: 10),
           ],
           Text(
             title,
@@ -226,7 +276,7 @@ class SectionHeader extends StatelessWidget {
               color: AppColors.textPrimary,
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              letterSpacing: 0.3,
+              letterSpacing: 0.2,
             ),
           ),
           const Spacer(),
@@ -244,6 +294,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool showBack;
   final Widget? leading;
   final VoidCallback? onBackPressed;
+  final bool showLogo;
 
   const CustomAppBar({
     super.key,
@@ -252,6 +303,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.showBack = true,
     this.leading,
     this.onBackPressed,
+    this.showLogo = true,
   });
 
   @override
@@ -260,13 +312,32 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return AppBar(
-      backgroundColor: AppColors.primary,
+      backgroundColor: const Color(0xFF0F1538),
       foregroundColor: Colors.white,
       elevation: 0,
+      flexibleSpace: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF0F1538), Color(0xFF1B2261)],
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+          ),
+          border: Border(
+            bottom: BorderSide(color: Color(0xFF1E2858), width: 1),
+          ),
+        ),
+      ),
       leading: leading ??
           (showBack
               ? IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_rounded, size: 20, color: Colors.white),
+                  icon: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(Icons.arrow_back_ios_new_rounded, size: 15, color: Colors.white),
+                  ),
                   onPressed: () {
                     FocusScope.of(context).unfocus();
                     if (onBackPressed != null) {
@@ -287,13 +358,45 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                   },
                 )
               : null),
-      title: Text(
-        title,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-        ),
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showLogo) ...[
+            Container(
+              width: 30,
+              height: 30,
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ],
+              ),
+              child: Image.asset(
+                'assets/images/moil_logo.png',
+                fit: BoxFit.contain,
+              ),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Flexible(
+            child: Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       ),
       actions: actions,
     );

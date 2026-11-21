@@ -31,6 +31,8 @@ class TourModel {
   final String? reportingOfficerName;
   final String? reportingOfficer1;
   final String? reportingOfficer1Name;
+  final String? approvalStatus;
+  final String? approverName;
 
   const TourModel({
     required this.id,
@@ -43,6 +45,8 @@ class TourModel {
     required this.transportMode,
     this.processor,
     required this.status,
+    this.approvalStatus,
+    this.approverName,
     this.remarks,
     this.appliedOn,
     this.approvedOn,
@@ -91,6 +95,8 @@ class TourModel {
       reportingOfficerName: json['reportingOfficerName']?.toString(),
       reportingOfficer1: json['reportingOfficer1']?.toString(),
       reportingOfficer1Name: json['reportingOfficer1Name']?.toString(),
+      approvalStatus: json['approvalStatus']?.toString(),
+      approverName: json['approverName']?.toString(),
     );
   }
 
@@ -106,6 +112,8 @@ class TourModel {
       'transportMode': transportMode,
       'processor': processor,
       'status': status,
+      'approvalStatus': approvalStatus,
+      'approverName': approverName,
       'remarks': remarks,
       'appliedOn': appliedOn?.toIso8601String(),
       'approvedOn': approvedOn?.toIso8601String(),
@@ -179,7 +187,7 @@ DateTime _parseDate(String? input) {
   if (input == null || input.trim().isEmpty) return DateTime.now();
   final str = input.trim();
   final parsedIso = DateTime.tryParse(str);
-  if (parsedIso != null) return parsedIso;
+  if (parsedIso != null) return parsedIso.toLocal();
 
   final parts = str.split(RegExp(r'[\.\-\/]'));
   if (parts.length >= 3) {

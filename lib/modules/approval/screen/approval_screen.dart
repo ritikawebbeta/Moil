@@ -96,22 +96,68 @@ class _ApprovalScreenState extends State<ApprovalScreen>
       body: Column(
         children: [
           Container(
-            color: AppColors.backgroundSecondary,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: const Border(
+                bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
             child: TabBar(
               controller: _tabController,
               indicator: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(8),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF0F1538), Color(0xFF1B2261)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F1538).withValues(alpha: 0.25),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
               indicatorSize: TabBarIndicatorSize.tab,
               indicatorPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
               labelColor: Colors.white,
-              unselectedLabelColor: AppColors.textSecondary,
-              dividerColor: AppColors.cardBorder,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              unselectedLabelColor: const Color(0xFF64748B),
+              labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+              dividerColor: Colors.transparent,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               tabs: const [
-                Tab(text: 'Leave Approvals'),
-                Tab(text: 'Tour Approvals'),
+                Tab(
+                  height: 42,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.event_note_rounded, size: 16),
+                      SizedBox(width: 8),
+                      Text('Leave Approvals'),
+                    ],
+                  ),
+                ),
+                Tab(
+                  height: 42,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.flight_takeoff_rounded, size: 16),
+                      SizedBox(width: 8),
+                      Text('Tour Approvals'),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -430,7 +476,7 @@ class _LeaveApprovalCardState extends State<_LeaveApprovalCard> {
             children: [
               LeaveTypeBadge(type: widget.leave.leaveType),
               const Spacer(),
-              StatusBadge(status: widget.leave.status),
+              StatusBadge(status: (widget.leave.approvalStatus?.isNotEmpty == true) ? widget.leave.approvalStatus! : widget.leave.status),
             ],
           ),
           const SizedBox(height: 12),
@@ -798,7 +844,7 @@ class _TourApprovalCardState extends State<_TourApprovalCard> {
                 child: Text(widget.tour.tourType, style: const TextStyle(color: AppColors.primary, fontSize: 11, fontWeight: FontWeight.w600)),
               ),
               const Spacer(),
-              StatusBadge(status: widget.tour.status),
+              StatusBadge(status: (widget.tour.approvalStatus?.isNotEmpty == true) ? widget.tour.approvalStatus! : widget.tour.status),
             ],
           ),
           const SizedBox(height: 12),

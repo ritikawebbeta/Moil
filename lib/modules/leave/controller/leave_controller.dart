@@ -59,6 +59,15 @@ class LeaveController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void resetFilters({bool notify = true}) {
+    _showFrom = DateTime(DateTime.now().year, 1, 1);
+    _selectedTimeAccount = 'All Types';
+    _timeAccountShowFrom = DateTime(DateTime.now().year, 1, 1);
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
   Future<String?> _getToken() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -101,10 +110,14 @@ class LeaveController extends ChangeNotifier {
               seenIds.add(key);
               uniqueLeaves.add(model);
             }
-          }
+          uniqueLeaves.sort((a, b) {
+            final aTime = a.appliedOn ?? a.startDate;
+            final bTime = b.appliedOn ?? b.startDate;
+            return bTime.compareTo(aTime);
+          });
           _leaves = uniqueLeaves;
           _status = LeaveStatus.loaded;
-        } else {
+        }} else {
           _status = LeaveStatus.error;
         }
       } else {
@@ -280,8 +293,10 @@ class LeaveController extends ChangeNotifier {
   }
 
   Future<bool> withdrawLeave(String leaveId, String employeeId) async {
+    _lastError = null;
     try {
       final token = await _getToken();
+      final cleanId = leaveId.trim();
       final response = await ApiClient.post(
         Uri.parse('${AppConfig.baseUrl}/api/leaves/withdraw'),
         headers: {
@@ -289,15 +304,23 @@ class LeaveController extends ChangeNotifier {
           'Authorization': 'Bearer $token',
         },
         body: jsonEncode({
-          'leave_id': leaveId,
+          'leave_id': cleanId,
+          'employee_id': employeeId.trim(),
         }),
       );
       if (response.statusCode == 200) {
         await fetchLeaves(employeeId);
         return true;
       }
+      try {
+        final decoded = jsonDecode(response.body);
+        _lastError = decoded['error']?.toString() ?? decoded['message']?.toString() ?? 'Server Status: ${response.statusCode}';
+      } catch (_) {
+        _lastError = 'Server Status: ${response.statusCode}';
+      }
       return false;
-    } catch (_) {
+    } catch (e) {
+      _lastError = e.toString();
       return false;
     }
   }

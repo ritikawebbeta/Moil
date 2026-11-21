@@ -105,7 +105,7 @@ class NoInternetWrapper extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 24,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.bold,
                             color: AppColors.textPrimary,
                             letterSpacing: -0.5,
                           ),
@@ -113,7 +113,7 @@ class NoInternetWrapper extends StatelessWidget {
                         const SizedBox(height: 16),
                         // Description
                         const Text(
-                          "Your device is currently offline. Please connect to Wi-Fi or enable cellular data to access MOIL LMS.",
+                          "Your device is currently offline. Please connect to Wi-Fi or enable cellular data to access Moil HR System.",
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 15,

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:intl/intl.dart';
 import '../../../utils/app_colors.dart';
+import '../../../utils/app_date_utils.dart';
 import '../controller/leave_controller.dart';
 import '../../../widgets/app_widgets.dart';
 import '../../../model/leave_model.dart';
@@ -57,22 +58,38 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
     '2026-11-09': 'Diwali',
   };
 
+  bool _getIsReportingOfficer(UserModel? user) {
+    if (user == null) return false;
+    final loggedInEmpNo = user.employeeId.trim().replaceAll(RegExp('^0+'), '');
+    return ProfileController.rawEmployees.any((emp) {
+      final ro = (emp['reportingOfficer']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
+      final ro1 = (emp['reportingOfficer1']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
+      return ro == loggedInEmpNo || ro1 == loggedInEmpNo;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _selectedDay = DateTime.now();
 
     _tempViewMode = _viewMode;
     _tempMonth = _focusedDay.month;
     _tempYear = _focusedDay.year;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final empId = context.read<AuthController>().user?.employeeId ?? '';
+      final auth = context.read<AuthController>();
+      final empId = auth.user?.employeeId ?? '';
       if (empId.isNotEmpty) {
         context.read<LeaveController>().fetchLeaves(empId);
         context.read<TourController>().fetchTours(empId);
       }
-      context.read<LeaveController>().fetchTeamCalendar();
+      final profileCtrl = context.read<ProfileController>();
+      final isRep = profileCtrl.employees.isNotEmpty || _getIsReportingOfficer(auth.user);
+      if (isRep) {
+        context.read<LeaveController>().fetchTeamCalendar();
+      }
       context.read<HolidayController>().fetchHolidays();
     });
   }
@@ -85,6 +102,15 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthController>();
+    final user = auth.user;
+    final profileCtrl = context.watch<ProfileController>();
+    final isReportingOfficer = profileCtrl.employees.isNotEmpty || _getIsReportingOfficer(user);
+
+    if (!isReportingOfficer) {
+      return _buildPersonalCalendar();
+    }
+
     return Column(
       children: [
         _buildSubTabBar(),
@@ -128,139 +154,475 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
     return Consumer2<LeaveController, TourController>(
       builder: (context, leaveController, tourController, _) {
         final tours = tourController.tours;
+        final screenWidth = MediaQuery.of(context).size.width;
+        final isCompact = screenWidth < 380;
+
         return SingleChildScrollView(
           padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              GlassCard(
-                padding: EdgeInsets.zero,
-                child: TableCalendar(
-                  firstDay: DateTime(2022),
-                  lastDay: DateTime(DateTime.now().year + 5),
-                  focusedDay: _focusedDay,
-                  selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
-                  calendarFormat: _calendarFormat,
-                  onFormatChanged: (format) => setState(() => _calendarFormat = format),
-                  onDaySelected: (selectedDay, focusedDay) {
-                    setState(() {
-                      _selectedDay = selectedDay;
-                      _focusedDay = focusedDay;
-                    });
-                  },
-                  eventLoader: (day) => _getEventsForDay(day, leaveController.leaves, tours),
-                  calendarBuilders: CalendarBuilders(
-                    markerBuilder: (context, date, events) {
-                      if (events.isEmpty) return const SizedBox.shrink();
-                      return Positioned(
-                        bottom: 2,
-                        child: Container(
-                          width: 6,
-                          height: 6,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1000),
+              child: Column(
+                children: [
+                  GlassCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        // Executive Custom Calendar Header Bar (Responsive LayoutBuilder)
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                           decoration: const BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      );
-                    },
-                    defaultBuilder: (context, day, focusedDay) {
-                      final events = _getEventsForDay(day, leaveController.leaves, tours);
-                      if (events.isNotEmpty) {
-                        final leave = events.first;
-                        final isHoliday = leave.status.toUpperCase() == 'HOLIDAY';
-                        final isTour = leave.leaveType.toUpperCase().contains('TOUR') || leave.leaveType.toUpperCase().contains('TRAVEL');
-                        final isApproved = leave.status.toUpperCase() == 'APPROVED' || leave.status.toUpperCase() == 'POSTED';
-                        final bg = isHoliday
-                            ? AppColors.warning.withOpacity(0.3)
-                            : isTour
-                                ? AppColors.officialTour.withOpacity(0.3)
-                                : isApproved
-                                    ? AppColors.success.withOpacity(0.2)
-                                    : AppColors.primary.withOpacity(0.2);
-                        final fg = isHoliday
-                            ? AppColors.warning
-                            : isTour
-                                ? AppColors.officialTour
-                                : isApproved
-                                    ? AppColors.success
-                                    : AppColors.primary;
-                        return Container(
-                          margin: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: bg,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: fg, width: 1.5),
-                          ),
-                          child: Center(
-                            child: Text(
-                              '${day.day}',
-                              style: TextStyle(color: fg, fontWeight: FontWeight.bold, fontSize: 13),
+                            color: Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                            border: Border(
+                              bottom: BorderSide(color: AppColors.cardBorder),
                             ),
                           ),
-                        );
-                      }
-                      return null;
-                    },
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final isNarrow = constraints.maxWidth < 440;
+
+                              final titleWidget = Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(7),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary.withOpacity(0.10),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Icon(
+                                      Icons.calendar_month_rounded,
+                                      color: AppColors.primary,
+                                      size: 19,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    DateFormat('MMMM yyyy').format(_focusedDay),
+                                    style: TextStyle(
+                                      color: AppColors.textPrimary,
+                                      fontSize: isNarrow ? 15.5 : 17,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: -0.3,
+                                    ),
+                                  ),
+                                ],
+                              );
+
+                              final chevronControls = Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () {
+                                      setState(() {
+                                        _focusedDay = DateTime(_focusedDay.year, _focusedDay.month - 1, 1);
+                                      });
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.all(5),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: AppColors.cardBorder),
+                                      ),
+                                      child: const Icon(Icons.chevron_left_rounded, size: 18, color: AppColors.primary),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () {
+                                      setState(() {
+                                        _focusedDay = DateTime(_focusedDay.year, _focusedDay.month + 1, 1);
+                                      });
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.all(5),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: AppColors.cardBorder),
+                                      ),
+                                      child: const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.primary),
+                                    ),
+                                  ),
+                                ],
+                              );
+
+                              final actionButtons = Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // Jump to Today button
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () {
+                                      setState(() {
+                                        _focusedDay = DateTime.now();
+                                        _selectedDay = DateTime.now();
+                                      });
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: AppColors.cardBorder),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withOpacity(0.02),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 1),
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.today_rounded, size: 14, color: AppColors.primary),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'Today',
+                                            style: TextStyle(
+                                              color: AppColors.primary,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  // Month / 2 Weeks Toggle
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () {
+                                      setState(() {
+                                        _calendarFormat = _calendarFormat == CalendarFormat.month
+                                            ? CalendarFormat.twoWeeks
+                                            : CalendarFormat.month;
+                                      });
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary.withOpacity(0.08),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        _calendarFormat == CalendarFormat.month ? 'Month' : '2 Weeks',
+                                        style: const TextStyle(
+                                          color: AppColors.primary,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+
+                              if (isNarrow) {
+                                return Column(
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        titleWidget,
+                                        chevronControls,
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        actionButtons,
+                                      ],
+                                    ),
+                                  ],
+                                );
+                              }
+
+                              return Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  titleWidget,
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      actionButtons,
+                                      const SizedBox(width: 8),
+                                      chevronControls,
+                                    ],
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+
+                        // TableCalendar Body
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                          child: TableCalendar(
+                            firstDay: DateTime(2022),
+                            lastDay: DateTime(DateTime.now().year + 5),
+                            focusedDay: _focusedDay,
+                            selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
+                            calendarFormat: _calendarFormat,
+                            rowHeight: isCompact ? 44.0 : 48.0,
+                            daysOfWeekHeight: 34,
+                            onFormatChanged: (format) => setState(() => _calendarFormat = format),
+                            onDaySelected: (selectedDay, focusedDay) {
+                              setState(() {
+                                _selectedDay = selectedDay;
+                                _focusedDay = focusedDay;
+                              });
+                            },
+                            eventLoader: (day) => _getEventsForDay(day, leaveController.leaves, tours),
+                            headerVisible: false,
+                            daysOfWeekStyle: DaysOfWeekStyle(
+                              dowTextFormatter: (date, locale) => DateFormat('EEE').format(date).toUpperCase(),
+                              weekdayStyle: const TextStyle(
+                                color: Color(0xFF64748B),
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.5,
+                              ),
+                              weekendStyle: const TextStyle(
+                                color: Color(0xFFEF4444),
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            calendarBuilders: CalendarBuilders(
+                              defaultBuilder: (context, day, focusedDay) {
+                                final events = _getEventsForDay(day, leaveController.leaves, tours);
+                                return _buildDayCell(
+                                  context,
+                                  day,
+                                  isSameDay(_selectedDay, day),
+                                  isSameDay(DateTime.now(), day),
+                                  false,
+                                  events,
+                                );
+                              },
+                              todayBuilder: (context, day, focusedDay) {
+                                final events = _getEventsForDay(day, leaveController.leaves, tours);
+                                return _buildDayCell(
+                                  context,
+                                  day,
+                                  isSameDay(_selectedDay, day),
+                                  true,
+                                  false,
+                                  events,
+                                );
+                              },
+                              selectedBuilder: (context, day, focusedDay) {
+                                final events = _getEventsForDay(day, leaveController.leaves, tours);
+                                return _buildDayCell(
+                                  context,
+                                  day,
+                                  true,
+                                  isSameDay(DateTime.now(), day),
+                                  false,
+                                  events,
+                                );
+                              },
+                              outsideBuilder: (context, day, focusedDay) {
+                                return _buildDayCell(
+                                  context,
+                                  day,
+                                  false,
+                                  false,
+                                  true,
+                                  const [],
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  calendarStyle: const CalendarStyle(
-                    defaultTextStyle: TextStyle(color: AppColors.textPrimary),
-                    weekendTextStyle: TextStyle(color: AppColors.textPrimary),
-                    selectedDecoration: BoxDecoration(
-                      color: AppColors.primary,
-                      shape: BoxShape.circle,
-                    ),
-                    todayDecoration: BoxDecoration(
-                      color: Colors.transparent,
-                      border: Border.fromBorderSide(BorderSide(color: AppColors.primary, width: 1.5)),
-                      shape: BoxShape.circle,
-                    ),
-                    todayTextStyle: TextStyle(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    outsideDaysVisible: false,
-                  ),
-                  headerStyle: const HeaderStyle(
-                    formatButtonVisible: true,
-                    titleCentered: true,
-                    titleTextStyle: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    formatButtonDecoration: BoxDecoration(
-                      color: AppColors.backgroundTertiary,
-                      borderRadius: BorderRadius.all(Radius.circular(8)),
-                    ),
-                    formatButtonTextStyle: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
-                    leftChevronIcon: Icon(Icons.chevron_left, color: AppColors.textSecondary),
-                    rightChevronIcon: Icon(Icons.chevron_right, color: AppColors.textSecondary),
-                  ),
-                  daysOfWeekStyle: const DaysOfWeekStyle(
-                    weekdayStyle: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                    weekendStyle: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                  ),
-                ),
+                  const SizedBox(height: 16),
+                  _buildLegend(),
+                  const SizedBox(height: 16),
+                  if (_selectedDay != null) _buildSelectedDayEvents(leaveController, tours),
+                ],
               ),
-              const SizedBox(height: 16),
-              _buildLegend(),
-              const SizedBox(height: 16),
-              if (_selectedDay != null) _buildSelectedDayEvents(leaveController, tours),
-            ],
+            ),
           ),
         );
       },
     );
   }
 
+  Widget _buildDayCell(
+    BuildContext context,
+    DateTime day,
+    bool isSelected,
+    bool isToday,
+    bool isOutside,
+    List<LeaveModel> events,
+  ) {
+    final isSunday = day.weekday == DateTime.sunday;
+    final isSaturday = day.weekday == DateTime.saturday;
+
+    Color? cellBg;
+    Color? cellBorder;
+    Color textColor = isOutside
+        ? const Color(0xFFCBD5E1)
+        : (isSunday ? const Color(0xFFEF4444) : AppColors.textPrimary);
+    FontWeight fontWeight = FontWeight.w600;
+    Color? indicatorColor;
+
+    if (events.isNotEmpty && !isOutside) {
+      final leave = events.first;
+      final isHoliday = leave.status.toUpperCase() == 'HOLIDAY';
+      final isTour = leave.leaveType.toUpperCase().contains('TOUR') ||
+          leave.leaveType.toUpperCase().contains('TRAVEL');
+      final isApproved = leave.status.toUpperCase() == 'APPROVED' ||
+          leave.status.toUpperCase() == 'POSTED';
+
+      if (isHoliday) {
+        cellBg = const Color(0xFFFEF3C7);
+        cellBorder = const Color(0xFFF59E0B);
+        textColor = const Color(0xFF92400E);
+        fontWeight = FontWeight.bold;
+        indicatorColor = const Color(0xFFD97706);
+      } else if (isTour) {
+        cellBg = const Color(0xFFE0F2FE);
+        cellBorder = const Color(0xFF0284C7);
+        textColor = const Color(0xFF0369A1);
+        fontWeight = FontWeight.bold;
+        indicatorColor = const Color(0xFF0284C7);
+      } else if (isApproved) {
+        cellBg = const Color(0xFFDCFCE7);
+        cellBorder = const Color(0xFF10B981);
+        textColor = const Color(0xFF15803D);
+        fontWeight = FontWeight.bold;
+        indicatorColor = const Color(0xFF16A34A);
+      } else {
+        cellBg = const Color(0xFFDBEAFE);
+        cellBorder = const Color(0xFF3B82F6);
+        textColor = const Color(0xFF1D4ED8);
+        fontWeight = FontWeight.bold;
+        indicatorColor = const Color(0xFF2563EB);
+      }
+    }
+
+    if (isSelected && !isOutside) {
+      if (cellBg == null) {
+        cellBg = AppColors.primary.withOpacity(0.12);
+        cellBorder = AppColors.primary;
+        textColor = AppColors.primary;
+        fontWeight = FontWeight.bold;
+      } else {
+        cellBorder = AppColors.primary;
+      }
+    } else if (isToday && !isOutside) {
+      if (cellBg == null) {
+        cellBg = const Color(0xFFF1F5F9);
+        cellBorder = AppColors.primary.withOpacity(0.5);
+        textColor = AppColors.primary;
+        fontWeight = FontWeight.bold;
+      }
+    }
+
+    if (cellBg == null && !isOutside) {
+      if (isSunday) {
+        cellBg = const Color(0xFFFEF2F2).withOpacity(0.6);
+        cellBorder = const Color(0xFFFEE2E2);
+      } else if (isSaturday) {
+        cellBg = const Color(0xFFF8FAFC);
+        cellBorder = const Color(0xFFF1F5F9);
+      }
+    }
+
+    return Container(
+      margin: const EdgeInsets.all(2.5),
+      decoration: BoxDecoration(
+        color: cellBg ?? Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: cellBorder ?? Colors.transparent,
+          width: isSelected ? 2.0 : 1.0,
+        ),
+        boxShadow: isSelected && !isOutside
+            ? [
+                BoxShadow(
+                  color: AppColors.primary.withOpacity(0.18),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (isToday && !isOutside && !isSelected)
+            Positioned(
+              top: 3,
+              right: 4,
+              child: Container(
+                width: 4.5,
+                height: 4.5,
+                decoration: const BoxDecoration(
+                  color: AppColors.primary,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          Center(
+            child: Text(
+              '${day.day}',
+              style: TextStyle(
+                color: textColor,
+                fontWeight: fontWeight,
+                fontSize: 13.5,
+              ),
+            ),
+          ),
+          if (indicatorColor != null)
+            Positioned(
+              bottom: 3,
+              child: Container(
+                width: 5,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: indicatorColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   List<LeaveModel> _getEventsForDay(DateTime day, List<LeaveModel> leaves, [List<TourModel>? tours]) {
+    final checkDay = DateTime(day.year, day.month, day.day);
+
     final list = leaves.where((leave) {
-      return !day.isBefore(leave.startDate) && !day.isAfter(leave.endDate);
+      final statusUpper = leave.status.trim().toUpperCase();
+      if (statusUpper == 'WITHDRAWN' || statusUpper == 'DELETED' || statusUpper == 'REJECTED') {
+        return false;
+      }
+      final lStart = DateTime(leave.startDate.year, leave.startDate.month, leave.startDate.day);
+      final lEnd = DateTime(leave.endDate.year, leave.endDate.month, leave.endDate.day);
+      return !checkDay.isBefore(lStart) && !checkDay.isAfter(lEnd);
     }).toList();
 
     if (tours != null) {
       for (var t in tours) {
-        if (!day.isBefore(t.startDate) && !day.isAfter(t.endDate)) {
+        final statusUpper = t.status.trim().toUpperCase();
+        final isApproved = statusUpper == 'APPROVED' || statusUpper == 'POSTED' || statusUpper == '1' || statusUpper == '2';
+        if (isApproved && !day.isBefore(t.startDate) && !day.isAfter(t.endDate)) {
           list.insert(0, LeaveModel(
             id: t.id,
             employeeId: t.employeeId,
@@ -280,18 +642,24 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
     }
 
     final dateKey = DateFormat('yyyy-MM-dd').format(day);
-    if (_mandatoryHolidays.containsKey(dateKey)) {
+    String? holidayName;
+    try {
+      holidayName = context.read<HolidayController>().getHolidayName(day);
+    } catch (_) {}
+    holidayName ??= _mandatoryHolidays[dateKey];
+
+    if (holidayName != null) {
       list.insert(0, LeaveModel(
         id: 'hol_$dateKey',
         employeeId: 'SYS',
-        leaveType: 'Holiday (${_mandatoryHolidays[dateKey]})',
+        leaveType: 'Holiday ($holidayName)',
         startDate: day,
         startTime: '00:00:00',
         endDate: day,
         endTime: '00:00:00',
         duration: '1 Day',
         status: 'Holiday',
-        reason: _mandatoryHolidays[dateKey] ?? 'Public Holiday',
+        reason: holidayName,
         processor: 'System',
         processor1: 'System',
       ));
@@ -301,69 +669,245 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
   }
 
   Widget _buildLegend() {
-    return GlassCard(
-      padding: const EdgeInsets.all(14),
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 8,
+    return const GlassCard(
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _LegendItem(color: AppColors.primary.withOpacity(0.6), label: 'Sent'),
-          _LegendItem(color: AppColors.success, label: 'Approved'),
-          _LegendItem(color: AppColors.textHint, label: 'Non-Working Day'),
-          _LegendItem(color: AppColors.officialTour, label: 'Travel'),
-          _LegendItem(color: AppColors.warning, label: 'Holiday'),
-          _LegendItem(color: Colors.amber.shade700, label: 'Casual Leave (CL)'),
-          _LegendItem(color: AppColors.primary, label: 'Earned Leave (EL)'),
-          _LegendItem(color: Colors.purple.shade600, label: 'HPL / CHPL'),
+          Row(
+            children: [
+              Icon(Icons.palette_outlined, size: 16, color: AppColors.primary),
+              SizedBox(width: 6),
+              Text(
+                'Calendar Legend',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _LegendItem(
+                color: Color(0xFFDBEAFE),
+                borderColor: Color(0xFF3B82F6),
+                textColor: Color(0xFF1D4ED8),
+                label: 'Applied Leave',
+                icon: Icons.schedule_rounded,
+              ),
+              _LegendItem(
+                color: Color(0xFFDCFCE7),
+                borderColor: Color(0xFF10B981),
+                textColor: Color(0xFF15803D),
+                label: 'Approved Leave',
+                icon: Icons.check_circle_rounded,
+              ),
+              _LegendItem(
+                color: Color(0xFFFEF3C7),
+                borderColor: Color(0xFFF59E0B),
+                textColor: Color(0xFF92400E),
+                label: 'Public Holiday',
+                icon: Icons.celebration_rounded,
+              ),
+              _LegendItem(
+                color: Color(0xFFE0F2FE),
+                borderColor: Color(0xFF0284C7),
+                textColor: Color(0xFF0369A1),
+                label: 'Official Travel',
+                icon: Icons.flight_takeoff_rounded,
+              ),
+              _LegendItem(
+                color: Color(0xFFFEF2F2),
+                borderColor: Color(0xFFFEE2E2),
+                textColor: Color(0xFFEF4444),
+                label: 'Sunday / Off',
+                icon: Icons.weekend_rounded,
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
 
   Widget _buildSelectedDayEvents(LeaveController controller, [List<TourModel>? tours]) {
-    final events = _getEventsForDay(_selectedDay!, controller.leaves, tours);
+    final day = _selectedDay!;
+    final events = _getEventsForDay(day, controller.leaves, tours);
+    final dateStr = DateFormat('EEEE, dd MMMM yyyy').format(day);
+
     if (events.isEmpty) {
       return GlassCard(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
         child: Center(
-          child: Text(
-            'No leave or tour on ${DateFormat('dd MMM yyyy').format(_selectedDay!)}',
-            style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.event_available_outlined,
+                  color: AppColors.primary,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                dateStr,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'No leaves, tours, or holidays recorded on this day',
+                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+              ),
+            ],
           ),
         ),
       );
     }
 
     return GlassCard(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            DateFormat('dd MMMM yyyy').format(_selectedDay!),
-            style: const TextStyle(
-              color: AppColors.primary,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 12),
-          ...events.map((e) => Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.backgroundSecondary,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.cardBorder),
-                ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
                 child: Row(
                   children: [
-                    LeaveTypeBadge(type: e.leaveType),
-                    const Spacer(),
-                    StatusBadge(status: e.status),
+                    const Icon(Icons.event_note_rounded, color: AppColors.primary, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        dateStr,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ],
                 ),
-              )),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${events.length} ${events.length == 1 ? 'Event' : 'Events'}',
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ...events.map((e) {
+            final isHoliday = e.status.toUpperCase() == 'HOLIDAY';
+            final isTour = e.leaveType.toUpperCase().contains('TOUR') ||
+                e.leaveType.toUpperCase().contains('TRAVEL');
+            final isApproved = e.status.toUpperCase() == 'APPROVED' ||
+                e.status.toUpperCase() == 'POSTED';
+
+            final Color accentColor = isHoliday
+                ? const Color(0xFFD97706)
+                : (isTour
+                    ? const Color(0xFF0284C7)
+                    : (isApproved ? const Color(0xFF16A34A) : const Color(0xFF2563EB)));
+
+            final IconData icon = isHoliday
+                ? Icons.celebration_rounded
+                : (isTour ? Icons.flight_takeoff_rounded : Icons.event_note_rounded);
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: accentColor.withOpacity(0.35)),
+                boxShadow: [
+                  BoxShadow(
+                    color: accentColor.withOpacity(0.04),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: accentColor.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(icon, color: accentColor, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          e.leaveType,
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (e.reason != null && e.reason!.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            e.reason!,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12.5,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  StatusBadge(
+                    status: (e.approvalStatus?.isNotEmpty == true)
+                        ? e.approvalStatus!
+                        : e.status,
+                  ),
+                ],
+              ),
+            );
+          }),
         ],
       ),
     );
@@ -418,14 +962,19 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
   Widget _buildTeamCalendar() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          _buildTeamCalendarControls(),
-          const SizedBox(height: 12),
-          _buildTeamCalendarGrid(),
-          const SizedBox(height: 12),
-          _buildLegend(),
-        ],
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: Column(
+            children: [
+              _buildTeamCalendarControls(),
+              const SizedBox(height: 12),
+              _buildTeamCalendarGrid(),
+              const SizedBox(height: 12),
+              _buildLegend(),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -442,72 +991,76 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
 
   Widget _buildTeamCalendarControls() {
     final currentYear = DateTime.now().year;
-    final yearOptions = List.generate(currentYear - 2022 + 1, (i) => (2022 + i).toString());
+    final yearOptions = AppDateUtils.getDynamicYearStrings(preserveYear: _tempYear.toString());
     final weekOptions = _getWeekOptions(_tempYear, _tempMonth);
     final safeWeekIndex = (_tempWeek - 1).clamp(0, weekOptions.length - 1);
     final currentWeekStr = weekOptions[safeWeekIndex];
 
     return GlassCard(
       padding: const EdgeInsets.all(12),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _buildControlChip(
+            label: 'View:', 
+            value: _tempViewMode, 
+            options: const ['Month', 'Week'],
+            onSelect: (v) => setState(() => _tempViewMode = v),
+          ),
+          if (_tempViewMode == 'Week') ...[
             _buildControlChip(
-              label: 'View:', 
-              value: _tempViewMode, 
-              options: const ['Month', 'Week'],
-              onSelect: (v) => setState(() => _tempViewMode = v),
-            ),
-            if (_tempViewMode == 'Week') ...[
-              const SizedBox(width: 8),
-              _buildControlChip(
-                label: 'Week:',
-                value: currentWeekStr,
-                options: weekOptions,
-                onSelect: (v) {
-                  final weekNum = int.tryParse(v.split(' ')[1]) ?? 1;
-                  setState(() => _tempWeek = weekNum);
-                },
-              ),
-            ],
-            const SizedBox(width: 8),
-            _buildControlChip(
-              label: 'Month:', 
-              value: DateFormat('MMMM').format(DateTime(_tempYear, _tempMonth, 1)),
-              options: List.generate(12, (i) => DateFormat('MMMM').format(DateTime(_tempYear, i + 1, 1))),
+              label: 'Week:',
+              value: currentWeekStr,
+              options: weekOptions,
               onSelect: (v) {
-                final monthIndex = DateFormat('MMMM').parse(v).month;
-                setState(() => _tempMonth = monthIndex);
+                final weekNum = int.tryParse(v.split(' ')[1]) ?? 1;
+                setState(() => _tempWeek = weekNum);
               },
-            ),
-            const SizedBox(width: 4),
-            _buildControlChip(
-              label: '', 
-              value: yearOptions.contains(_tempYear.toString()) ? _tempYear.toString() : currentYear.toString(),
-              options: yearOptions,
-              onSelect: (v) => setState(() => _tempYear = int.parse(v)),
-            ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              onTap: () {
-                setState(() {
-                  _viewMode = _tempViewMode;
-                  _selectedWeek = _tempWeek;
-                  _focusedDay = DateTime(_tempYear, _tempMonth, 1);
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Text('Apply', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
-              ),
             ),
           ],
-        ),
+          _buildControlChip(
+            label: 'Month:', 
+            value: DateFormat('MMMM').format(DateTime(_tempYear, _tempMonth, 1)),
+            options: List.generate(12, (i) => DateFormat('MMMM').format(DateTime(_tempYear, i + 1, 1))),
+            onSelect: (v) {
+              final monthIndex = DateFormat('MMMM').parse(v).month;
+              setState(() => _tempMonth = monthIndex);
+            },
+          ),
+          _buildControlChip(
+            label: '', 
+            value: yearOptions.contains(_tempYear.toString()) ? _tempYear.toString() : currentYear.toString(),
+            options: yearOptions,
+            onSelect: (v) => setState(() => _tempYear = int.parse(v)),
+          ),
+          InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () {
+              setState(() {
+                _viewMode = _tempViewMode;
+                _selectedWeek = _tempWeek;
+                _focusedDay = DateTime(_tempYear, _tempMonth, 1);
+              });
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(6),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary.withOpacity(0.25),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ],
+              ),
+              child: const Text('Display', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -547,121 +1100,146 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
   }
 
   Widget _buildTeamCalendarGrid() {
-    final daysInMonth = DateUtils.getDaysInMonth(_focusedDay.year, _focusedDay.month);
-    final firstDay = DateTime(_focusedDay.year, _focusedDay.month, 1);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile = constraints.maxWidth < 600;
+        final nameColWidth = isMobile ? 130.0 : 220.0;
+        final daysInMonth = DateUtils.getDaysInMonth(_focusedDay.year, _focusedDay.month);
+        final firstDay = DateTime(_focusedDay.year, _focusedDay.month, 1);
 
-    int startDay = 1;
-    int endDay = daysInMonth;
-    if (_viewMode == 'Week') {
-      startDay = ((_selectedWeek - 1) * 7 + 1).clamp(1, daysInMonth);
-      endDay = (_selectedWeek * 7).clamp(1, daysInMonth);
-    }
-
-    final auth = context.read<AuthController>();
-    final currentUser = auth.user;
-    final cleanCurrentUserId = (currentUser?.employeeId ?? '').trim().replaceAll(RegExp('^0+'), '');
-
-    final leaveController = context.watch<LeaveController>();
-    final dbTeamCalendar = leaveController.teamCalendar;
-
-    final List<Map<String, dynamic>> teamMembersWithLeaves = [];
-
-    if (dbTeamCalendar.isNotEmpty) {
-      for (var item in dbTeamCalendar) {
-        final name = item['name']?.toString() ?? 'Unknown';
-        final List<dynamic> leavesList = item['leaves'] ?? [];
-        final Map<int, Map<String, String>> leaveDaysMap = {};
-
-        for (var l in leavesList) {
-          try {
-            final start = _parseFlexibleDate(l['startDate']);
-            final end = _parseFlexibleDate(l['endDate']);
-            final type = l['leaveType']?.toString() ?? 'Earned leave';
-            final status = l['status']?.toString() ?? 'Approved';
-
-            if (start != null && end != null) {
-              DateTime current = start;
-              while (current.isBefore(end) || current.isAtSameMomentAs(end)) {
-                if (current.year == _focusedDay.year && current.month == _focusedDay.month) {
-                  leaveDaysMap[current.day] = {
-                    'type': type,
-                    'status': status,
-                  };
-                }
-                current = current.add(const Duration(days: 1));
-              }
-            }
-          } catch (_) {}
+        int startDay = 1;
+        int endDay = daysInMonth;
+        if (_viewMode == 'Week') {
+          startDay = ((_selectedWeek - 1) * 7 + 1).clamp(1, daysInMonth);
+          endDay = (_selectedWeek * 7).clamp(1, daysInMonth);
         }
 
-        teamMembersWithLeaves.add({
-          'name': name,
-          'leaveDaysMap': leaveDaysMap,
-        });
-      }
-    } else {
-      final List<String> teamList = cleanCurrentUserId.isEmpty
-          ? []
-          : ProfileController.rawEmployees
-              .where((emp) {
-                final ro = (emp['reportingOfficer']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
-                final ro1 = (emp['reportingOfficer1']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
-                return ro == cleanCurrentUserId || ro1 == cleanCurrentUserId;
-              })
-              .map((emp) => emp['name']?.toString() ?? 'Employee')
-              .toList();
+        final auth = context.read<AuthController>();
+        final currentUser = auth.user;
+        final cleanCurrentUserId = (currentUser?.employeeId ?? '').trim().replaceAll(RegExp('^0+'), '');
 
-      for (var name in teamList) {
-        teamMembersWithLeaves.add({
-          'name': name,
-          'leaveDaysMap': <int, Map<String, String>>{},
-        });
-      }
-    }
+        final leaveController = context.watch<LeaveController>();
+        final dbTeamCalendar = leaveController.teamCalendar;
 
-    return GlassCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SectionHeader(
-            title: _viewMode == 'Week'
-                ? '${DateFormat('MMMM yyyy').format(_focusedDay)} Team Calendar - Week $_selectedWeek ($startDay-$endDay)'
-                : '${DateFormat('MMMM yyyy').format(_focusedDay)} Team Calendar',
-            icon: Icons.people_outline_rounded,
+        final List<Map<String, dynamic>> teamMembersWithLeaves = [];
+
+        if (dbTeamCalendar.isNotEmpty) {
+          for (var item in dbTeamCalendar) {
+            final name = item['name']?.toString() ?? 'Unknown';
+            final List<dynamic> leavesList = item['leaves'] ?? [];
+            final Map<int, Map<String, String>> leaveDaysMap = {};
+
+            for (var l in leavesList) {
+              try {
+                final start = _parseFlexibleDate(l['startDate']);
+                final end = _parseFlexibleDate(l['endDate']);
+                final type = l['leaveType']?.toString() ?? 'Earned leave';
+                final status = l['status']?.toString() ?? 'Approved';
+                final statusUpper = status.trim().toUpperCase();
+
+                if (statusUpper == 'APPROVED' || statusUpper == 'POSTED') {
+                  if (start != null && end != null) {
+                    DateTime current = start;
+                    while (current.isBefore(end) || current.isAtSameMomentAs(end)) {
+                      if (current.year == _focusedDay.year && current.month == _focusedDay.month) {
+                        leaveDaysMap[current.day] = {
+                          'type': type,
+                          'status': status,
+                        };
+                      }
+                      current = current.add(const Duration(days: 1));
+                    }
+                  }
+                }
+              } catch (_) {}
+            }
+
+            teamMembersWithLeaves.add({
+              'name': name,
+              'leaveDaysMap': leaveDaysMap,
+            });
+          }
+        } else {
+          final List<String> teamList = cleanCurrentUserId.isEmpty
+              ? []
+              : ProfileController.rawEmployees
+                  .where((emp) {
+                    final ro = (emp['reportingOfficer']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
+                    final ro1 = (emp['reportingOfficer1']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
+                    return ro == cleanCurrentUserId || ro1 == cleanCurrentUserId;
+                  })
+                  .map((emp) => emp['name']?.toString() ?? 'Employee')
+                  .toList();
+
+          for (var name in teamList) {
+            teamMembersWithLeaves.add({
+              'name': name,
+              'leaveDaysMap': <int, Map<String, String>>{},
+            });
+          }
+        }
+
+        return GlassCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionHeader(
+                title: _viewMode == 'Week'
+                    ? '${DateFormat('MMMM yyyy').format(_focusedDay)} Team Calendar - Week $_selectedWeek ($startDay-$endDay)'
+                    : '${DateFormat('MMMM yyyy').format(_focusedDay)} Team Calendar',
+                icon: Icons.people_outline_rounded,
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const ClampingScrollPhysics(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Date header row
+                    _buildDateHeaderRow(startDay, endDay, firstDay, nameColWidth),
+                    const Divider(height: 1, color: AppColors.cardBorder),
+                    // Team member rows
+                    if (teamMembersWithLeaves.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text(
+                          'No team members found',
+                          style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                        ),
+                      )
+                    else
+                      ...teamMembersWithLeaves.asMap().entries.map((e) {
+                        final name = e.value['name']?.toString() ?? '';
+                        final leaveDaysMap = Map<int, Map<String, String>>.from(e.value['leaveDaysMap'] ?? {});
+                        return _buildTeamMemberRow(name, leaveDaysMap, startDay, endDay, firstDay, e.key.isEven, nameColWidth);
+                      }),
+                  ],
+                ),
+              ),
+            ],
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Date header row
-                _buildDateHeaderRow(startDay, endDay, firstDay),
-                const Divider(height: 1, color: AppColors.cardBorder),
-                // Team member rows
-                if (teamMembersWithLeaves.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Text(
-                      'No team members found',
-                      style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                    ),
-                  )
-                else
-                  ...teamMembersWithLeaves.asMap().entries.map((e) {
-                    final name = e.value['name']?.toString() ?? '';
-                    final leaveDaysMap = Map<int, Map<String, String>>.from(e.value['leaveDaysMap'] ?? {});
-                    return _buildTeamMemberRow(name, leaveDaysMap, startDay, endDay, firstDay, e.key.isEven);
-                  }),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildDateHeaderRow(int startDay, int endDay, DateTime firstDay) {
+  bool _checkIsHoliday(DateTime date, String dateKey) {
+    try {
+      if (context.read<HolidayController>().isPublicClosedHoliday(date)) return true;
+    } catch (_) {}
+    return _mandatoryHolidays.containsKey(dateKey);
+  }
+
+  String _getHolidayTitle(DateTime date, String dateKey) {
+    try {
+      final name = context.read<HolidayController>().getHolidayName(date);
+      if (name != null && name.isNotEmpty) return name;
+    } catch (_) {}
+    return _mandatoryHolidays[dateKey] ?? 'Holiday';
+  }
+
+  Widget _buildDateHeaderRow(int startDay, int endDay, DateTime firstDay, double nameColWidth) {
     final count = endDay - startDay + 1;
     final colWidth = _viewMode == 'Week' ? 44.0 : 32.0;
 
@@ -671,7 +1249,7 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
         children: [
           // Name column
           Container(
-            width: 220,
+            width: nameColWidth,
             padding: const EdgeInsets.all(8),
             child: const Text(
               'Name',
@@ -683,7 +1261,7 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
             final day = startDay + i;
             final date = DateTime(firstDay.year, firstDay.month, day);
             final dateKey = DateFormat('yyyy-MM-dd').format(date);
-            final isHoliday = _mandatoryHolidays.containsKey(dateKey);
+            final isHoliday = _checkIsHoliday(date, dateKey);
             final isWeekend = date.weekday == DateTime.sunday;
 
             return Container(
@@ -717,7 +1295,7 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
     );
   }
 
-  Widget _buildTeamMemberRow(String name, Map<int, Map<String, String>> leaveDaysMap, int startDay, int endDay, DateTime firstDay, bool isEven) {
+  Widget _buildTeamMemberRow(String name, Map<int, Map<String, String>> leaveDaysMap, int startDay, int endDay, DateTime firstDay, bool isEven, double nameColWidth) {
     final count = endDay - startDay + 1;
     final colWidth = _viewMode == 'Week' ? 44.0 : 32.0;
 
@@ -729,7 +1307,7 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
             children: [
               // Name
               Container(
-                width: 220,
+                width: nameColWidth,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                 child: Text(
                   name,
@@ -743,12 +1321,12 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
                 final day = startDay + i;
                 final date = DateTime(firstDay.year, firstDay.month, day);
                 final dateKey = DateFormat('yyyy-MM-dd').format(date);
-                final isHoliday = _mandatoryHolidays.containsKey(dateKey);
+                final isHoliday = _checkIsHoliday(date, dateKey);
                 final isWeekend = date.weekday == DateTime.sunday;
                 final leaveInfo = leaveDaysMap[day];
 
                 if (isHoliday) {
-                  final holName = _mandatoryHolidays[dateKey] ?? 'Holiday';
+                  final holName = _getHolidayTitle(date, dateKey);
                   return Tooltip(
                     message: '$holName (Public Holiday)',
                     child: Container(
@@ -852,20 +1430,29 @@ class _SubTab extends StatelessWidget {
         return GestureDetector(
           onTap: () => controller.animateTo(index),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: isSelected ? AppColors.primary : AppColors.inputBg,
-              borderRadius: BorderRadius.circular(8),
+              color: isSelected ? AppColors.primary : Colors.white,
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: isSelected ? AppColors.primary : AppColors.inputBorder,
+                color: isSelected ? AppColors.primary : AppColors.cardBorder,
               ),
+              boxShadow: isSelected
+                  ? [
+                      BoxShadow(
+                        color: AppColors.primary.withOpacity(0.2),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : null,
             ),
             child: Text(
               label,
               style: TextStyle(
                 color: isSelected ? Colors.white : AppColors.textSecondary,
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                fontSize: 13,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ),
@@ -877,29 +1464,43 @@ class _SubTab extends StatelessWidget {
 
 class _LegendItem extends StatelessWidget {
   final Color color;
+  final Color borderColor;
+  final Color textColor;
   final String label;
+  final IconData icon;
 
-  const _LegendItem({required this.color, required this.label});
+  const _LegendItem({
+    required this.color,
+    required this.borderColor,
+    required this.textColor,
+    required this.label,
+    required this.icon,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 14,
-          height: 14,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(3),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: textColor),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

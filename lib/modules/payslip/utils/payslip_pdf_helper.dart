@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -39,11 +40,23 @@ class PayslipPdfHelper {
     pw.Font fontRegular;
     pw.Font fontBold;
     try {
-      fontRegular = await PdfGoogleFonts.hindRegular();
-      fontBold = await PdfGoogleFonts.hindBold();
+      final regData = await rootBundle.load('assets/fonts/NotoSansDevanagari-Regular.ttf');
+      final boldData = await rootBundle.load('assets/fonts/NotoSansDevanagari-Bold.ttf');
+      fontRegular = pw.Font.ttf(regData);
+      fontBold = pw.Font.ttf(boldData);
     } catch (_) {
-      fontRegular = pw.Font.helvetica();
-      fontBold = pw.Font.helveticaBold();
+      try {
+        fontRegular = await PdfGoogleFonts.notoSansDevanagariRegular();
+        fontBold = await PdfGoogleFonts.notoSansDevanagariBold();
+      } catch (_) {
+        try {
+          fontRegular = await PdfGoogleFonts.hindRegular();
+          fontBold = await PdfGoogleFonts.hindBold();
+        } catch (_) {
+          fontRegular = pw.Font.helvetica();
+          fontBold = pw.Font.helveticaBold();
+        }
+      }
     }
 
     final theme = pw.ThemeData.withFont(

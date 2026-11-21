@@ -45,8 +45,13 @@ class NotificationController extends ChangeNotifier {
           id: item['id']?.toString() ?? '',
           title: item['title'] ?? 'Notification',
           message: item['message'] ?? '',
-          type: item['type'] ?? 'General',
-          timestamp: DateTime.tryParse(item['createdAt'] ?? item['created_at'] ?? '') ?? DateTime.now(),
+          type: item['type']?.toString() ?? 'info',
+          timestamp: (() {
+            final raw = item['createdAt'] ?? item['created_at'] ?? '';
+            final dt = DateTime.tryParse(raw.toString());
+            if (dt != null) return dt.isUtc ? dt.toLocal() : dt;
+            return DateTime.now();
+          })(),
           isRead: item['isRead'] == true || item['is_read'] == 1 || item['is_read'] == true,
         )).toList();
       } else {

@@ -113,7 +113,7 @@ class ProfilePdfHelper {
                   crossAxisAlignment: pw.CrossAxisAlignment.center,
                   children: [
                     pw.Text(
-                      'Human Resource Information System',
+                      'MOIL HR System',
                       style: pw.TextStyle(
                         fontSize: 13,
                         fontWeight: pw.FontWeight.bold,

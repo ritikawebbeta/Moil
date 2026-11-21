@@ -1,4 +1,6 @@
-import 'package:employee_management/modules/bottom_nav_bar/controller/bottom_nav_bar_controller.dart';
+// lib/modules/home/screen/home_screen.dart
+// Executive MOIL HR Portal Home Screen with brand-aligned luxury theme
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
@@ -6,6 +8,7 @@ import '../../../utils/app_colors.dart';
 import '../../../widgets/employee_avatar_widget.dart';
 import '../../../widgets/app_widgets.dart';
 import '../../auth/controller/auth_controller.dart';
+import '../../bottom_nav_bar/controller/bottom_nav_bar_controller.dart';
 import '../../leave/controller/leave_controller.dart';
 import '../../notifications/controller/notification_controller.dart';
 import '../../notifications/screen/notifications_screen.dart';
@@ -30,51 +33,35 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  DateTime _earnedLeaveDate = DateTime.now();
-  DateTime _casualLeaveDate = DateTime.now();
-  DateTime _hplDate = DateTime.now();
-  DateTime _optionalLeaveDate = DateTime.now();
-
   int _visibleLeavesCount = 5;
   int _visibleToursCount = 5;
 
   void _checkReportingOfficers(UserModel user) {
     final ro = (user.reportingOfficer ?? '').trim().replaceAll(RegExp('^0+'), '');
     final ro1 = (user.reportingOfficer1 ?? '').trim().replaceAll(RegExp('^0+'), '');
-    
+
     final roName = (user.reportingOfficerName ?? '').trim();
     final ro1Name = (user.reportingOfficer1Name ?? '').trim();
 
     bool hasRo = ro.isNotEmpty && ro != '0' && ro != 'N/A';
     bool hasRo1 = ro1.isNotEmpty && ro1 != '0' && ro1 != 'N/A';
 
-    bool isRoNameMissing = hasRo && (roName.isEmpty || roName == ro || roName == '0' || roName.toLowerCase() == 'n/a');
-    bool isRo1NameMissing = hasRo1 && (ro1Name.isEmpty || ro1Name == ro1 || ro1Name == '0' || ro1Name.toLowerCase() == 'n/a');
+    bool isRoNameMissing = hasRo &&
+        (roName.isEmpty || roName == ro || roName == '0' || roName.toLowerCase() == 'n/a');
+    bool isRo1NameMissing = hasRo1 &&
+        (ro1Name.isEmpty || ro1Name == ro1 || ro1Name == '0' || ro1Name.toLowerCase() == 'n/a');
 
     bool bothMissing = !hasRo && !hasRo1;
     bool nameMissing = isRoNameMissing || isRo1NameMissing;
 
     if (bothMissing || nameMissing) {
       if (!mounted) return;
-      showDialog(
+      AppPopupDialog.showWarning(
         context: context,
-        barrierDismissible: true,
-        builder: (context) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: AppColors.error),
-              SizedBox(width: 8),
-              Text('Configuration Alert'),
-            ],
-          ),
-          content: const Text('Please contact Head Office to configure your Reporting Officers.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
+        title: 'Reporting Officer Required',
+        message:
+            'Please contact Head Office to configure your assigned Reporting Officers for leave and workflow processing.',
+        buttonText: 'Understood',
       );
     }
   }
@@ -105,42 +92,42 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDesktop = MediaQuery.of(context).size.width >= 900;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: GradientBackground(
         child: SafeArea(
           child: CustomScrollView(
+            physics: const BouncingScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(child: _buildHeader(context)),
+              SliverToBoxAdapter(child: _buildWelcomeBanner(context)),
               SliverToBoxAdapter(child: _buildQuickStats(context)),
               SliverToBoxAdapter(child: _buildModuleGrid(context)),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: MediaQuery.of(context).size.width < 800
-                      ? Column(
-                          children: [
-                            _buildRecentLeaves(context),
-                            // const SizedBox(height: 12),
-                            _buildRecentTours(context),
-                          ],
-                        )
-                      : Row(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: isDesktop
+                      ? Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: _buildRecentLeaves(context),
-                            ),
-                            // const SizedBox(width: 12),
-                            Expanded(
-                              child: _buildRecentTours(context),
-                            ),
+                            Expanded(child: _buildRecentLeaves(context)),
+                            const SizedBox(width: 16),
+                            Expanded(child: _buildRecentTours(context)),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            _buildRecentLeaves(context),
+                            const SizedBox(height: 12),
+                            _buildRecentTours(context),
                           ],
                         ),
                 ),
               ),
               const SliverToBoxAdapter(
-                child: SizedBox(height: 24),
+                child: SizedBox(height: 32),
               ),
             ],
           ),
@@ -149,105 +136,221 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _navigateToLeaveQuota(BuildContext context) {
+    final isWeb = MediaQuery.of(context).size.width >= 850;
+    context.read<LeaveController>().setActiveTabIndex(1);
+
+    final navCtrl = context.read<BottomNavBarController>();
+    if (isWeb) {
+      navCtrl.setSelectedIndex(11);
+    } else {
+      navCtrl.setSelectedIndex(1);
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────
+  // 1. Executive Top Bar / Greeting
+  // ─────────────────────────────────────────────────────────────────
   Widget _buildHeader(BuildContext context) {
     final user = context.watch<AuthController>().user;
     final notifController = context.watch<NotificationController>();
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _getGreeting(),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  user?.name ?? 'Employee',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${user?.designation ??''}',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          // User Avatar with luxury outline
           GestureDetector(
             onTap: () {
               final navCtrl = context.read<BottomNavBarController>();
               navCtrl.setSelectedIndex(3);
             },
-            child: EmployeeAvatarWidget(
-              empNo: user?.employeeId ?? '',
-              width: 44,
-              height: 44,
-              borderRadius: BorderRadius.circular(22),
-              showBorder: true,
+            child: Container(
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  colors: [AppColors.primary, AppColors.accent],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary.withOpacity(0.18),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: EmployeeAvatarWidget(
+                empNo: user?.employeeId ?? '',
+                width: 48,
+                height: 48,
+                borderRadius: BorderRadius.circular(24),
+                showBorder: false,
+              ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
+
+          // Name, Greeting, and Personnel ID Pill
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      _getGreeting(),
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      _getGreetingIcon(),
+                      color: const Color(0xFFF59E0B),
+                      size: 16,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        user?.name ?? 'MOIL Employee',
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 21,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: -0.3,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppColors.primary.withOpacity(0.18)),
+                      ),
+                      child: Text(
+                        '#${user?.employeeId ?? '000000'}',
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  (user != null && user.designation.isNotEmpty)
+                      ? user.designation
+                      : 'MOIL Enterprise Employee',
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+
+          // MOIL Official Logo Badge
+          Container(
+            width: 44,
+            height: 44,
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.cardBorder),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Image.asset(
+              'assets/images/moil_logo.png',
+              fit: BoxFit.contain,
+            ),
+          ),
+          const SizedBox(width: 10),
+
+          // Notifications Bell Button
           GestureDetector(
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const NotificationsScreen()),
             ),
             child: Stack(
+              clipBehavior: Clip.none,
               children: [
                 Container(
-                  width: 48,
-                  height: 48,
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
-                    color: AppColors.cardBg,
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: AppColors.cardBorder),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.02),
+                        color: Colors.black.withOpacity(0.04),
                         blurRadius: 10,
-                        offset: const Offset(0, 2),
+                        offset: const Offset(0, 3),
                       ),
                     ],
                   ),
                   child: const Icon(
                     Icons.notifications_outlined,
                     color: AppColors.primary,
+                    size: 22,
                   ),
                 ),
                 if (notifController.unreadCount > 0)
                   Positioned(
-                    right: 4,
-                    top: 4,
+                    right: -2,
+                    top: -2,
                     child: Container(
-                      width: 16,
-                      height: 16,
-                      decoration: const BoxDecoration(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
                         color: AppColors.error,
                         shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.error.withOpacity(0.35),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
                       ),
+                      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                       child: Center(
                         child: Text(
                           '${notifController.unreadCount}',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 9,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
@@ -261,36 +364,202 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  String _getGreeting() {
-    final hour = DateTime.now().hour;
-    if (hour < 12) return 'Good Morning,';
-    if (hour < 17) return 'Good Afternoon,';
-    return 'Good Evening,';
+  // ─────────────────────────────────────────────────────────────────
+  // 2. Executive Welcome Banner Card
+  // ─────────────────────────────────────────────────────────────────
+  Widget _buildWelcomeBanner(BuildContext context) {
+    final navCtrl = context.read<BottomNavBarController>();
+    final isWeb = MediaQuery.of(context).size.width > 800;
+    final today = DateFormat('EEEE, dd MMMM yyyy').format(DateTime.now());
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF141A4E), Color(0xFF232B8C)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF232B8C).withOpacity(0.28),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          // Background decorative circular patterns
+          Positioned(
+            right: -24,
+            top: -24,
+            child: Container(
+              width: 120,
+              height: 120,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(0.04),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 40,
+            bottom: -30,
+            child: Container(
+              width: 90,
+              height: 90,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(0.03),
+              ),
+            ),
+          ),
+
+          // Content
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.corporate_fare_rounded, color: Colors.white, size: 14),
+                        SizedBox(width: 6),
+                        Text(
+                          'MOIL LIMITED',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'MOIL HR System',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 19,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: -0.2,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                today,
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.85),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Material(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () {
+                        if (isWeb) {
+                          navCtrl.setSelectedIndex(1);
+                        } else {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const LeaveScreen()),
+                          );
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.add_circle_outline_rounded,
+                                color: AppColors.primary, size: 18),
+                            SizedBox(width: 6),
+                            Text(
+                              'Apply Leave',
+                              style: TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Material(
+                    color: Colors.white.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () {
+                        if (isWeb) {
+                          navCtrl.setSelectedIndex(2);
+                        } else {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const TourScreen()),
+                          );
+                        }
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.flight_takeoff_rounded,
+                                color: Colors.white, size: 18),
+                            SizedBox(width: 6),
+                            Text(
+                              'Request Tour',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
-  String _formatDate(String dateStr) {
-    if (dateStr.isEmpty) return 'N/A';
-    try {
-      final clean = dateStr.replaceAll('/', '-');
-      final parts = clean.split('-');
-      if (parts.length == 3) {
-        String day = parts[0].padLeft(2, '0');
-        String month = parts[1].padLeft(2, '0');
-        String year = parts[2];
-        if (day.length > 2) {
-          final temp = day;
-          day = year.padLeft(2, '0');
-          year = temp;
-        }
-        return '$day/$month/$year';
-      }
-    } catch (_) {}
-    return dateStr.replaceAll('-', '/');
-  }
-
+  // ─────────────────────────────────────────────────────────────────
+  // 3. Leave Balance Overview (2x2 Balanced Grid on Mobile)
+  // ─────────────────────────────────────────────────────────────────
   Widget _buildQuickStats(BuildContext context) {
     final leaveController = context.watch<LeaveController>();
     final width = MediaQuery.of(context).size.width;
+
     double baseEl = 185.50;
     double baseCl = 10.50;
     double baseHpl = 107.00;
@@ -301,7 +570,6 @@ class _HomeScreenState extends State<HomeScreen> {
     double baseHplEnt = 107.00;
     double baseOpEnt = 2.00;
 
-    // Retrieve default base balances from controller
     for (var b in leaveController.balances) {
       final name = b.timeAccount.toLowerCase();
       if (name.contains('earned')) {
@@ -319,181 +587,148 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
 
-    final double el = baseEl;
-    final double cl = baseCl;
-    final double hpl = baseHpl;
-    final double op = baseOp;
-
-    final double elEnt = baseElEnt;
-    final double clEnt = baseClEnt;
-    final double hplEnt = baseHplEnt;
-    final double opEnt = baseOpEnt;
-
-    Widget buildCalendarPicker({
-      required DateTime selectedDate,
-      required ValueChanged<DateTime> onDateSelected,
-    }) {
-      return InkWell(
-        onTap: () async {
-          final DateTime? picked = await showDatePicker(
-            context: context,
-            initialDate: selectedDate,
-            firstDate: DateTime(2025, 1, 1),
-            lastDate: DateTime(2030, 12, 31),
-            builder: (context, child) {
-              return Theme(
-                data: Theme.of(context).copyWith(
-                  colorScheme: const ColorScheme.light(
-                    primary: AppColors.primary,
-                    onPrimary: Colors.white,
-                    onSurface: AppColors.textPrimary,
-                  ),
-                  dialogBackgroundColor: AppColors.backgroundSecondary,
-                ),
-                child: child ?? const SizedBox(),
-              );
-            },
-          );
-          if (picked != null) {
-            onDateSelected(picked);
-          }
-        },
-        child: Container(
-          margin: const EdgeInsets.only(top: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-          decoration: BoxDecoration(
-            color: AppColors.backgroundSecondary.withOpacity(0.5),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: AppColors.cardBorder),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                DateFormat('dd-MM-yyyy').format(selectedDate),
-                style: const TextStyle(fontSize: 10, color: AppColors.textHint, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(width: 4),
-              const Icon(Icons.calendar_today_rounded, color: AppColors.primary, size: 10),
-            ],
-          ),
-        ),
-      );
-    }
-
     final cards = [
-      _StatCard(
+      _LeaveStatCard(
+        code: 'EL',
         title: 'Earned Leave',
-        value: el % 1 == 0 ? '${el.toInt()}' : el.toStringAsFixed(1),
-        entitlement: elEnt % 1 == 0 ? '${elEnt.toInt()}' : elEnt.toStringAsFixed(1),
-        icon: Icons.event_available_rounded,
+        balance: baseEl,
+        entitlement: baseElEnt,
+        icon: Icons.beach_access_rounded,
         color: AppColors.primary,
       ),
-      _StatCard(
+      _LeaveStatCard(
+        code: 'CL',
         title: 'Casual Leave',
-        value: cl % 1 == 0 ? '${cl.toInt()}' : cl.toStringAsFixed(1),
-        entitlement: clEnt % 1 == 0 ? '${clEnt.toInt()}' : clEnt.toStringAsFixed(1),
-        icon: Icons.date_range_rounded,
-        color: AppColors.warning,
+        balance: baseCl,
+        entitlement: baseClEnt,
+        icon: Icons.event_available_rounded,
+        color: const Color(0xFFF59E0B),
       ),
-      _StatCard(
+      _LeaveStatCard(
+        code: 'HPL',
         title: 'Half Pay Leave',
-        value: hpl % 1 == 0 ? '${hpl.toInt()}' : hpl.toStringAsFixed(1),
-        entitlement: hplEnt % 1 == 0 ? '${hplEnt.toInt()}' : hplEnt.toStringAsFixed(1),
-        icon: Icons.hourglass_bottom_rounded,
-        color: AppColors.success,
+        balance: baseHpl,
+        entitlement: baseHplEnt,
+        icon: Icons.healing_rounded,
+        color: const Color(0xFF10B981),
       ),
-      _StatCard(
+      _LeaveStatCard(
+        code: 'RH',
         title: 'Optional Leave',
-        value: op % 1 == 0 ? '${op.toInt()}' : op.toStringAsFixed(1),
-        entitlement: opEnt % 1 == 0 ? '${opEnt.toInt()}' : opEnt.toStringAsFixed(1),
+        balance: baseOp,
+        entitlement: baseOpEnt,
         icon: Icons.celebration_rounded,
         color: const Color(0xFF8B5CF6),
       ),
     ];
 
-
-    Widget buildCardsLayout() {
-      if (width > 1200) {
-        return Row(
-          children: cards.map((c) => Expanded(child: Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: c,
-          ))).toList(),
-        );
-      } else if (width > 700) {
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(child: Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: cards[0],
-                )),
-                Expanded(child: Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: cards[1],
-                )),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(child: Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: cards[2],
-                )),
-                Expanded(child: Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: cards[3],
-                )),
-              ],
-            ),
-          ],
-        );
-      }
-
-      return Column(
-        children: cards.map((c) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: c,
-        )).toList(),
+    Widget layout;
+    if (width >= 1100) {
+      // 4 cards in a row
+      layout = Row(
+        children: cards
+            .map((c) => Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: c,
+                  ),
+                ))
+            .toList(),
+      );
+    } else {
+      // 2x2 grid on mobile and tablet
+      layout = Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: cards[0]),
+              const SizedBox(width: 10),
+              Expanded(child: cards[1]),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: cards[2]),
+              const SizedBox(width: 10),
+              Expanded(child: cards[3]),
+            ],
+          ),
+        ],
       );
     }
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      margin: const EdgeInsets.fromLTRB(20, 22, 20, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Leave Balance',
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.pie_chart_outline_rounded,
+                      color: AppColors.primary, size: 21),
+                  SizedBox(width: 8),
+                  Text(
+                    'Leave Balance',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                ],
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => _navigateToLeaveQuota(context),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Details',
+                        style: TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      SizedBox(width: 2),
+                      Icon(Icons.chevron_right_rounded,
+                          color: AppColors.primary, size: 18),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
-          buildCardsLayout(),
+          layout,
         ],
       ),
     );
   }
 
+  // ─────────────────────────────────────────────────────────────────
+  // 4. Quick Services / Modules Grid
+  // ─────────────────────────────────────────────────────────────────
   Widget _buildModuleGrid(BuildContext context) {
     final width = MediaQuery.of(context).size.width;
     final isWeb = width > 800;
 
     final navBarController = context.read<BottomNavBarController>();
     final profileController = context.watch<ProfileController>();
-
     final isReportingOfficer = profileController.employees.isNotEmpty;
 
     final modules = [
       _ModuleItem(
         title: 'Leave',
-        subtitle: 'Apply & Track',
+        subtitle: 'Apply & Status',
         icon: Icons.event_note_rounded,
         color: AppColors.primary,
         onTap: () {
@@ -509,9 +744,9 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       _ModuleItem(
         title: 'Tour',
-        subtitle: 'Travel Requests',
+        subtitle: 'Travel Desk',
         icon: Icons.flight_takeoff_rounded,
-        color: const Color(0xFF06B6D4),
+        color: const Color(0xFF0284C7),
         onTap: () {
           if (isWeb) {
             navBarController.setSelectedIndex(2);
@@ -525,9 +760,9 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       _ModuleItem(
         title: 'Payslip',
-        subtitle: 'View & Download',
+        subtitle: 'Monthly Slips',
         icon: Icons.receipt_long_rounded,
-        color: AppColors.success,
+        color: const Color(0xFF059669),
         onTap: () {
           if (isWeb) {
             navBarController.setSelectedIndex(5);
@@ -541,9 +776,9 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       _ModuleItem(
         title: 'Holiday',
-        subtitle: 'View Calendar',
-        icon: Icons.celebration_rounded,
-        color: AppColors.warning,
+        subtitle: 'MOIL 2026',
+        icon: Icons.calendar_month_rounded,
+        color: const Color(0xFFD97706),
         onTap: () {
           if (isWeb) {
             navBarController.setSelectedIndex(6);
@@ -558,8 +793,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (isReportingOfficer)
         _ModuleItem(
           title: 'Directory',
-          subtitle: 'Employee List',
-          icon: Icons.people_rounded,
+          subtitle: 'Team Contacts',
+          icon: Icons.groups_rounded,
           color: const Color(0xFF0F766E),
           onTap: () {
             if (isWeb) {
@@ -576,9 +811,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (isReportingOfficer)
         _ModuleItem(
           title: 'Approvals',
-          subtitle: 'Pending Actions',
-          icon: Icons.approval_rounded,
-          color: const Color(0xFF8B5CF6),
+          subtitle: 'Pending Task',
+          icon: Icons.verified_user_rounded,
+          color: const Color(0xFF7C3AED),
           onTap: () {
             if (isWeb) {
               navBarController.setSelectedIndex(7);
@@ -593,8 +828,8 @@ class _HomeScreenState extends State<HomeScreen> {
       _ModuleItem(
         title: 'Profile',
         subtitle: 'My Account',
-        icon: Icons.person_rounded,
-        color: const Color(0xFFEC4899),
+        icon: Icons.badge_outlined,
+        color: const Color(0xFFDB2777),
         onTap: () {
           if (isWeb) {
             navBarController.setSelectedIndex(3);
@@ -608,9 +843,9 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       _ModuleItem(
         title: 'Alerts',
-        subtitle: 'Notifications',
-        icon: Icons.notifications_rounded,
-        color: const Color(0xFFF59E0B),
+        subtitle: 'Notices & SMS',
+        icon: Icons.notifications_active_outlined,
+        color: const Color(0xFFEA580C),
         onTap: () {
           Navigator.push(
             context,
@@ -622,23 +857,64 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final int crossAxisCount;
     final double childAspectRatio;
+    final double iconBoxSize;
+    final double iconSize;
+    final double titleFontSize;
+    final double subtitleFontSize;
 
-    if (width > 1200) {
+    if (width >= 1100) {
       crossAxisCount = 8;
       childAspectRatio = 0.95;
-    } else if (width > 700) {
+      iconBoxSize = 46;
+      iconSize = 24;
+      titleFontSize = 13.5;
+      subtitleFontSize = 11;
+    } else if (width >= 650) {
       crossAxisCount = 4;
-      childAspectRatio = 1.00;
-    } else {
+      childAspectRatio = 1.05;
+      iconBoxSize = 46;
+      iconSize = 24;
+      titleFontSize = 13.5;
+      subtitleFontSize = 11;
+    } else if (width < 360) {
+      // Very small mobile screens
       crossAxisCount = 3;
-      childAspectRatio = 0.58;
+      childAspectRatio = 0.85;
+      iconBoxSize = 40;
+      iconSize = 22;
+      titleFontSize = 12.5;
+      subtitleFontSize = 10;
+    } else {
+      // Standard mobile screens (360px - 649px)
+      crossAxisCount = 4;
+      childAspectRatio = 0.68; // Guaranteed no vertical overflow
+      iconBoxSize = 40;
+      iconSize = 22;
+      titleFontSize = 12.5;
+      subtitleFontSize = 10;
     }
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      margin: const EdgeInsets.fromLTRB(20, 22, 20, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const Row(
+            children: [
+              Icon(Icons.grid_view_rounded, color: AppColors.primary, size: 21),
+              SizedBox(width: 8),
+              Text(
+                'Quick Services',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 17.5,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: -0.2,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -651,52 +927,71 @@ class _HomeScreenState extends State<HomeScreen> {
             itemCount: modules.length,
             itemBuilder: (context, index) {
               final m = modules[index];
-              return GestureDetector(
-                onTap: m.onTap,
-                child: GlassCard(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: isWeb ? 46 : 44,
-                        height: isWeb ? 46 : 44,
-                        decoration: BoxDecoration(
-                          color: m.color.withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: m.color.withOpacity(0.15)),
+              return Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: m.onTap,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.cardBorder),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.02),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
                         ),
-                        child:
-                            Icon(m.icon, color: m.color, size: isWeb ? 26 : 24),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        m.title,
-                        style: TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: isWeb ? 17 : 17,
-                          fontWeight: FontWeight.bold,
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: iconBoxSize,
+                          height: iconBoxSize,
+                          decoration: BoxDecoration(
+                            color: m.color.withOpacity(0.10),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(m.icon, color: m.color, size: iconSize),
                         ),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        softWrap: true,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        m.subtitle,
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: isWeb ? 14 : 14,
-                          fontWeight: FontWeight.w600,
+                        const SizedBox(height: 6),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              m.title,
+                              style: TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: titleFontSize,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
                         ),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        softWrap: true,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              m.subtitle,
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: subtitleFontSize,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -707,42 +1002,105 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // ─────────────────────────────────────────────────────────────────
+  // 5. Recent Leaves Feed
+  // ─────────────────────────────────────────────────────────────────
   Widget _buildRecentLeaves(BuildContext context) {
     final leaveController = context.watch<LeaveController>();
-    final recentLeaves = leaveController.leaves;
+    final navCtrl = context.read<BottomNavBarController>();
+    final isWeb = MediaQuery.of(context).size.width > 800;
+
+    final recentLeaves = List<LeaveModel>.from(leaveController.leaves)
+      ..sort((a, b) {
+        final aTime = a.appliedOn ?? a.startDate;
+        final bTime = b.appliedOn ?? b.startDate;
+        return bTime.compareTo(aTime);
+      });
     final leavesToShow = recentLeaves.take(_visibleLeavesCount).toList();
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      margin: const EdgeInsets.only(top: 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Leaves Till Date',
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.history_rounded, color: AppColors.primary, size: 21),
+                  SizedBox(width: 8),
+                  Text(
+                    'Leaves Till Date',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                ],
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () {
+                  if (isWeb) {
+                    navCtrl.setSelectedIndex(1);
+                  } else {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const LeaveScreen()),
+                    );
+                  }
+                },
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(
+                    'View All',
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           if (recentLeaves.isEmpty)
-            const GlassCard(
-              child: Center(
-                child: Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Text(
-                    'No leave records found',
-                    style:
-                        TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                  ),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.cardBorder),
+              ),
+              child: const Center(
+                child: Column(
+                  children: [
+                    Icon(Icons.event_available_outlined,
+                        color: AppColors.textHint, size: 36),
+                    SizedBox(height: 8),
+                    Text(
+                      'No leave records found',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             )
           else ...[
             Column(
               children: leavesToShow
-                  .map((leave) => _LeaveListTile(leave: leave))
+                  .map((leave) => _LeaveListTile(
+                        leave: leave,
+                        onTap: () => _showLeaveDetailPopup(context, leave),
+                      ))
                   .toList(),
             ),
             if (recentLeaves.length > _visibleLeavesCount) ...[
@@ -750,13 +1108,14 @@ class _HomeScreenState extends State<HomeScreen> {
               Center(
                 child: TextButton.icon(
                   onPressed: () => setState(() => _visibleLeavesCount += 5),
-                  icon: const Icon(Icons.add, size: 16, color: AppColors.primary),
+                  icon: const Icon(Icons.expand_more_rounded,
+                      size: 20, color: AppColors.primary),
                   label: const Text(
-                    'Read More',
+                    'Load More Leaves',
                     style: TextStyle(
                       color: AppColors.primary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
                     ),
                   ),
                 ),
@@ -768,54 +1127,116 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // ─────────────────────────────────────────────────────────────────
+  // 6. Recent Tours Feed
+  // ─────────────────────────────────────────────────────────────────
   Widget _buildRecentTours(BuildContext context) {
     final tourController = context.watch<TourController>();
+    final navCtrl = context.read<BottomNavBarController>();
+    final isWeb = MediaQuery.of(context).size.width > 800;
+
     final tours = tourController.tours;
     final toursToShow = tours.take(_visibleToursCount).toList();
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      margin: const EdgeInsets.only(top: 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Tours Till Date',
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.travel_explore_rounded,
+                      color: Color(0xFF0284C7), size: 21),
+                  SizedBox(width: 8),
+                  Text(
+                    'Tours Till Date',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                ],
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () {
+                  if (isWeb) {
+                    navCtrl.setSelectedIndex(2);
+                  } else {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const TourScreen()),
+                    );
+                  }
+                },
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(
+                    'View All',
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           if (tours.isEmpty)
-            const GlassCard(
-              child: Center(
-                child: Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Text(
-                    'No tour records found',
-                    style:
-                        TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                  ),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.cardBorder),
+              ),
+              child: const Center(
+                child: Column(
+                  children: [
+                    Icon(Icons.flight_takeoff_outlined,
+                        color: AppColors.textHint, size: 36),
+                    SizedBox(height: 8),
+                    Text(
+                      'No tour records found',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             )
           else ...[
             Column(
-              children: toursToShow.map((tour) => _TourListTile(tour: tour)).toList(),
+              children: toursToShow
+                  .map((tour) => _TourListTile(
+                        tour: tour,
+                        onTap: () => _showTourDetailPopup(context, tour),
+                      ))
+                  .toList(),
             ),
             if (tours.length > _visibleToursCount) ...[
               const SizedBox(height: 8),
               Center(
                 child: TextButton.icon(
                   onPressed: () => setState(() => _visibleToursCount += 5),
-                  icon: const Icon(Icons.add, size: 16, color: AppColors.primary),
+                  icon: const Icon(Icons.expand_more_rounded,
+                      size: 20, color: AppColors.primary),
                   label: const Text(
-                    'Read More',
+                    'Load More Tours',
                     style: TextStyle(
                       color: AppColors.primary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
                     ),
                   ),
                 ),
@@ -826,112 +1247,603 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  // ─────────────────────────────────────────────────────────────────
+  // Helper Methods
+  // ─────────────────────────────────────────────────────────────────
+  String _getGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good Morning,';
+    if (hour < 17) return 'Good Afternoon,';
+    return 'Good Evening,';
+  }
+
+  IconData _getGreetingIcon() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return Icons.wb_sunny_rounded;
+    if (hour < 17) return Icons.wb_sunny_outlined;
+    return Icons.nights_stay_rounded;
+  }
+
+  String _resolveOfficerName(String? val) {
+    if (val == null) return '-';
+    final clean = val.trim();
+    if (clean.isEmpty || clean == '-' || clean == '0' || clean.toLowerCase() == 'n/a' || clean.toLowerCase() == 'null') {
+      return '-';
+    }
+    if (clean.contains('(') && clean.contains(')')) {
+      final namePart = clean.split('(').first.trim();
+      if (namePart.isNotEmpty && !RegExp(r'^\d+$').hasMatch(namePart)) {
+        return namePart;
+      }
+    }
+    final cleanId = clean.replaceAll(RegExp('^0+'), '').replaceAll('(', '').replaceAll(')', '').trim();
+    if (ProfileController.rawEmployees.isNotEmpty) {
+      final match = ProfileController.rawEmployees.firstWhere(
+        (e) => (e['empNo']?.toString().replaceAll(RegExp('^0+'), '') == cleanId),
+        orElse: () => <String, dynamic>{},
+      );
+      if (match.isNotEmpty && match['name'] != null) {
+        final name = match['name'].toString().trim();
+        if (name.isNotEmpty && name != '0' && name.toLowerCase() != 'null' && name.toLowerCase() != 'n/a') {
+          return name;
+        }
+      }
+    }
+    return clean;
+  }
+
+  Widget _buildPopupDetailRow(String label, String value, {Color? valueColor}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4.5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 125,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFF64748B),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const Text(
+            ': ',
+            style: TextStyle(
+              color: Color(0xFF94A3B8),
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                color: valueColor ?? AppColors.textPrimary,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showLeaveDetailPopup(BuildContext context, LeaveModel leave) {
+    final startStr = DateFormat('dd MMM yyyy').format(leave.startDate);
+    final endStr = DateFormat('dd MMM yyyy').format(leave.endDate);
+    final isSameDate = leave.startDate.year == leave.endDate.year &&
+        leave.startDate.month == leave.endDate.month &&
+        leave.startDate.day == leave.endDate.day;
+    final dateRange = isSameDate ? startStr : '$startStr – $endStr';
+
+    final status = (leave.approvalStatus?.isNotEmpty == true)
+        ? leave.approvalStatus!
+        : leave.status;
+
+    final approver = (leave.approverName?.isNotEmpty == true &&
+            leave.approverName != '-' &&
+            leave.approverName != '0')
+        ? leave.approverName!
+        : _resolveOfficerName(leave.processor ?? leave.processor1);
+
+    AppPopupDialog.show(
+      context: context,
+      type: PopupType.info,
+      title: leave.leaveType.isNotEmpty ? leave.leaveType : 'Leave Application',
+      message: 'Leave Application Details',
+      customIcon: Icons.event_note_rounded,
+      primaryButtonText: 'Close',
+      customContent: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.52,
+        ),
+        child: SingleChildScrollView(
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Header Badge Row
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    StatusBadge(status: status),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        leave.duration.isNotEmpty ? leave.duration : 'Full Day',
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 22, color: Color(0xFFE2E8F0)),
+
+                if (leave.id.isNotEmpty && leave.id != '0')
+                  _buildPopupDetailRow('Application ID', leave.id),
+                _buildPopupDetailRow('Period', dateRange),
+                if (leave.startTime != '00:00:00' && leave.startTime.isNotEmpty)
+                  _buildPopupDetailRow('Time Range', '${leave.startTime} – ${leave.endTime}'),
+                if (leave.used != null && leave.used!.isNotEmpty && leave.used != 'N/A')
+                  _buildPopupDetailRow('Absence Days', leave.used!)
+                else if (leave.absenceHours != null && leave.absenceHours! > 0)
+                  _buildPopupDetailRow('Absence Hours', '${leave.absenceHours} hrs'),
+                if (approver != '-')
+                  _buildPopupDetailRow('Approving Officer', approver),
+                if (leave.appliedOn != null)
+                  _buildPopupDetailRow(
+                    'Applied On',
+                    DateFormat('dd MMM yyyy, hh:mm a').format(leave.appliedOn!.toLocal()),
+                  ),
+                if (leave.approvedOn != null)
+                  _buildPopupDetailRow(
+                    'Actioned On',
+                    DateFormat('dd MMM yyyy, hh:mm a').format(leave.approvedOn!.toLocal()),
+                  ),
+
+                // Reason Box
+                if (leave.reason != null &&
+                    leave.reason!.trim().isNotEmpty &&
+                    leave.reason != 'N/A') ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Reason for Leave:',
+                    style: TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Text(
+                      leave.reason!.trim(),
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 13,
+                        height: 1.4,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+
+                // Remarks Box
+                if (leave.remarks != null &&
+                    leave.remarks!.trim().isNotEmpty &&
+                    leave.remarks != 'N/A') ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Approver Remarks:',
+                    style: TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7).withOpacity(0.4),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
+                    ),
+                    child: Text(
+                      leave.remarks!.trim(),
+                      style: const TextStyle(
+                        color: Color(0xFF92400E),
+                        fontSize: 13,
+                        height: 1.4,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showTourDetailPopup(BuildContext context, TourModel tour) {
+    final startStr = DateFormat('dd MMM yyyy').format(tour.startDate);
+    final endStr = DateFormat('dd MMM yyyy').format(tour.endDate);
+    final isSameDate = tour.startDate.year == tour.endDate.year &&
+        tour.startDate.month == tour.endDate.month &&
+        tour.startDate.day == tour.endDate.day;
+    final dateRange = isSameDate ? startStr : '$startStr – $endStr';
+    final durationDays = tour.endDate.difference(tour.startDate).inDays + 1;
+
+    final status = (tour.approvalStatus?.isNotEmpty == true)
+        ? tour.approvalStatus!
+        : tour.status;
+
+    final approver = (tour.approverName?.isNotEmpty == true &&
+            tour.approverName != '-' &&
+            tour.approverName != '0')
+        ? tour.approverName!
+        : (tour.reportingOfficerName?.isNotEmpty == true &&
+                tour.reportingOfficerName != '-' &&
+                tour.reportingOfficerName != '0')
+            ? tour.reportingOfficerName!
+            : _resolveOfficerName(tour.reportingOfficer ?? tour.processor);
+
+    final destination =
+        tour.destination.isNotEmpty ? tour.destination : 'Tour Travel';
+
+    AppPopupDialog.show(
+      context: context,
+      type: PopupType.info,
+      title: destination,
+      message: tour.tourType.isNotEmpty ? tour.tourType : 'Travel Request Details',
+      customIcon: Icons.flight_takeoff_rounded,
+      primaryButtonColor: const Color(0xFF0284C7),
+      primaryButtonText: 'Close',
+      customContent: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.52,
+        ),
+        child: SingleChildScrollView(
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Header Badge Row
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    StatusBadge(status: status),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0284C7).withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '$durationDays Day(s)',
+                        style: const TextStyle(
+                          color: Color(0xFF0284C7),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const Divider(height: 22, color: Color(0xFFE2E8F0)),
+
+                if (tour.id.isNotEmpty && tour.id != '0')
+                  _buildPopupDetailRow('Request ID', tour.id),
+                _buildPopupDetailRow('Destination', destination),
+                _buildPopupDetailRow('Travel Dates', dateRange),
+                if (tour.transportMode.isNotEmpty)
+                  _buildPopupDetailRow('Transport Mode', tour.transportMode),
+                if (tour.activity.isNotEmpty)
+                  _buildPopupDetailRow('Activity', tour.activity),
+                if (tour.countryRegion.isNotEmpty && tour.countryRegion != 'India')
+                  _buildPopupDetailRow('Country/Region', tour.countryRegion),
+                if (tour.advances > 0)
+                  _buildPopupDetailRow(
+                    'Advance Claimed',
+                    '₹${tour.advances.toStringAsFixed(2)}',
+                    valueColor: const Color(0xFF0284C7),
+                  ),
+                if (approver != '-')
+                  _buildPopupDetailRow('Approving Officer', approver),
+                if (tour.appliedOn != null)
+                  _buildPopupDetailRow(
+                    'Applied On',
+                    DateFormat('dd MMM yyyy, hh:mm a').format(tour.appliedOn!.toLocal()),
+                  ),
+                if (tour.approvedOn != null)
+                  _buildPopupDetailRow(
+                    'Actioned On',
+                    DateFormat('dd MMM yyyy, hh:mm a').format(tour.approvedOn!.toLocal()),
+                  ),
+
+                // Travel Purpose Box
+                if (tour.travelPurpose.isNotEmpty && tour.travelPurpose != 'N/A') ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Travel Purpose:',
+                    style: TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Text(
+                      tour.travelPurpose.trim(),
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 13,
+                        height: 1.4,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+
+                // Remarks Box
+                if (tour.remarks != null &&
+                    tour.remarks!.trim().isNotEmpty &&
+                    tour.remarks != 'N/A') ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Remarks:',
+                    style: TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7).withOpacity(0.4),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
+                    ),
+                    child: Text(
+                      tour.remarks!.trim(),
+                      style: const TextStyle(
+                        color: Color(0xFF92400E),
+                        fontSize: 13,
+                        height: 1.4,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _StatCard extends StatelessWidget {
+// ─────────────────────────────────────────────────────────────────
+// Luxury Leave Stat Card (with visual progress bar)
+// ─────────────────────────────────────────────────────────────────
+class _LeaveStatCard extends StatelessWidget {
+  final String code;
   final String title;
-  final String value;
-  final String entitlement;
-  final Widget? subtitleWidget;
+  final double balance;
+  final double entitlement;
   final IconData icon;
   final Color color;
 
-  const _StatCard({
+  const _LeaveStatCard({
+    required this.code,
     required this.title,
-    required this.value,
+    required this.balance,
     required this.entitlement,
-    this.subtitleWidget,
     required this.icon,
     required this.color,
   });
 
   @override
   Widget build(BuildContext context) {
-    final double width = MediaQuery.of(context).size.width;
-    final bool isWeb = width > 800;
+    final width = MediaQuery.of(context).size.width;
+    final isCompact = width < 380;
 
-    Widget buildValueRow(double fontSize, double entFontSize) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: fontSize,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            '/ $entitlement Ent.',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: entFontSize,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      );
-    }
+    final String valStr =
+        balance % 1 == 0 ? '${balance.toInt()}' : balance.toStringAsFixed(1);
+    final String entStr = entitlement % 1 == 0
+        ? '${entitlement.toInt()}'
+        : entitlement.toStringAsFixed(1);
 
-    return GlassCard(
-      padding: const EdgeInsets.all(12),
-      child: isWeb
-          ? Row(
-              children: [
-                Icon(icon, color: color, size: 50),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      buildValueRow(20, 11),
-                      const SizedBox(height: 2),
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+    final double progress = entitlement > 0
+        ? (balance / entitlement).clamp(0.0, 1.0)
+        : 0.0;
+
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        // onTap: () {
+        //   final isWeb = MediaQuery.of(context).size.width >= 850;
+        //   context.read<LeaveController>().setActiveTabIndex(1);
+
+        //   final navCtrl = context.read<BottomNavBarController>();
+        //   if (isWeb) {
+        //     navCtrl.setSelectedIndex(11);
+        //   } else {
+        //     navCtrl.setSelectedIndex(1);
+        //   }
+        // },
+        child: Container(
+          padding: EdgeInsets.all(isCompact ? 10 : 13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.cardBorder),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.02),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Top row: code badge & icon
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isCompact ? 6 : 8,
+                      vertical: isCompact ? 2.5 : 3.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(0.10),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      code,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: isCompact ? 11 : 12.5,
+                        fontWeight: FontWeight.bold,
                       ),
-                      if (subtitleWidget != null) subtitleWidget!,
-                    ],
+                    ),
                   ),
+                  Icon(icon, color: color, size: isCompact ? 18 : 22),
+                ],
+              ),
+              SizedBox(height: isCompact ? 6 : 8),
+
+              // Numbers with FittedBox - 100% responsive, never overflows
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      valStr,
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: isCompact ? 22 : 25,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '/ $entStr',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: isCompact ? 11 : 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Text(
+                      'Ent.',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: isCompact ? 9.5 : 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: color, size: 40),
-                const SizedBox(height: 8),
-                buildValueRow(20, 11),
-                const SizedBox(height: 2),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 3),
+
+              // Title
+              Text(
+                title,
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: isCompact ? 12 : 13.5,
+                  fontWeight: FontWeight.w600,
                 ),
-                if (subtitleWidget != null) subtitleWidget!,
-              ],
-            ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              SizedBox(height: isCompact ? 6 : 8),
+
+              // Linear progress bar
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 5,
+                  backgroundColor: color.withOpacity(0.12),
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-
+// ─────────────────────────────────────────────────────────────────
+// Module Item Definition
+// ─────────────────────────────────────────────────────────────────
 class _ModuleItem {
   final String title;
   final String subtitle;
@@ -948,116 +1860,252 @@ class _ModuleItem {
   });
 }
 
+// ─────────────────────────────────────────────────────────────────
+// Luxury Recent Leave List Tile
+// ─────────────────────────────────────────────────────────────────
 class _LeaveListTile extends StatelessWidget {
   final LeaveModel leave;
-  const _LeaveListTile({required this.leave});
+  final VoidCallback? onTap;
+
+  const _LeaveListTile({
+    required this.leave,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final startStr = DateFormat('dd MMM').format(leave.startDate);
+    final endStr = DateFormat('dd MMM yyyy').format(leave.endDate);
+    final durationStr = leave.duration.isNotEmpty ? leave.duration : 'Full Day';
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      child: GlassCard(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Icons.event_note_rounded,
-                color: AppColors.primary,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    leave.leaveType,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                // Calendar Date Badge
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${DateFormat('dd-MM-yyyy').format(leave.startDate)} to ${DateFormat('dd-MM-yyyy').format(leave.endDate)}',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 14,
-                    ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        DateFormat('MMM').format(leave.startDate).toUpperCase(),
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        DateFormat('dd').format(leave.startDate),
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 14),
+
+                // Leave Info
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        leave.leaveType,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(Icons.date_range_outlined,
+                              color: AppColors.textMuted, size: 14),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              '$startStr – $endStr ($durationStr)',
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+
+                // Status Badge
+                StatusBadge(
+                  status: (leave.approvalStatus?.isNotEmpty == true)
+                      ? leave.approvalStatus!
+                      : leave.status,
+                ),
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.textMuted,
+                  size: 20,
+                ),
+              ],
             ),
-            StatusBadge(status: leave.status),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
+// ─────────────────────────────────────────────────────────────────
+// Luxury Recent Tour List Tile
+// ─────────────────────────────────────────────────────────────────
 class _TourListTile extends StatelessWidget {
   final TourModel tour;
-  const _TourListTile({required this.tour});
+  final VoidCallback? onTap;
+
+  const _TourListTile({
+    required this.tour,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final startStr = DateFormat('dd MMM').format(tour.startDate);
+    final endStr = DateFormat('dd MMM yyyy').format(tour.endDate);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      child: GlassCard(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: const Color(0xFF8B5CF6).withOpacity(0.08),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Icons.flight_takeoff_rounded,
-                color: Color(0xFF8B5CF6),
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${tour.destination}',
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                // Destination / Flight Icon Badge
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0284C7).withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${DateFormat('dd-MM-yyyy').format(tour.startDate)} to ${DateFormat('dd-MM-yyyy').format(tour.endDate)}',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 11,
-                    ),
+                  child: const Icon(
+                    Icons.flight_takeoff_rounded,
+                    color: Color(0xFF0284C7),
+                    size: 24,
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 14),
+
+                // Tour Details
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tour.destination.isNotEmpty ? tour.destination : 'Tour Travel',
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(Icons.schedule_rounded,
+                              color: AppColors.textMuted, size: 14),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              '$startStr – $endStr',
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+
+                // Status Badge
+                StatusBadge(
+                  status: (tour.approvalStatus?.isNotEmpty == true)
+                      ? tour.approvalStatus!
+                      : tour.status,
+                ),
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.textMuted,
+                  size: 20,
+                ),
+              ],
             ),
-            StatusBadge(status: tour.status),
-          ],
+          ),
         ),
       ),
     );

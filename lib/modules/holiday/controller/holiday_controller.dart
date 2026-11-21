@@ -10,13 +10,34 @@ import '../../../utils/api_client.dart';
 class HolidayController extends ChangeNotifier {
   bool _isLoading = false;
   List<HolidayModel> _holidays = [];
-  int _selectedYear = 2026;
+  int _selectedYear = DateTime.now().year;
   int? _selectedMonth;
 
   bool get isLoading => _isLoading;
   List<HolidayModel> get holidays => _holidays;
   int get selectedYear => _selectedYear;
   int? get selectedMonth => _selectedMonth;
+
+  /// Dynamic set of all holiday date strings ('yyyy-MM-dd')
+  Set<String> get holidayDateStrings {
+    return _holidays.map((h) => '${h.date.year}-${h.date.month.toString().padLeft(2, '0')}-${h.date.day.toString().padLeft(2, '0')}').toSet();
+  }
+
+  /// Dynamic check whether a specific date is a holiday
+  bool isPublicClosedHoliday(DateTime date) {
+    final key = '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    return holidayDateStrings.contains(key);
+  }
+
+  /// Dynamic lookup of a holiday name on a specific date
+  String? getHolidayName(DateTime date) {
+    final key = '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    for (final h in _holidays) {
+      final hKey = '${h.date.year}-${h.date.month.toString().padLeft(2, '0')}-${h.date.day.toString().padLeft(2, '0')}';
+      if (hKey == key) return h.name;
+    }
+    return null;
+  }
 
   List<HolidayModel> get filteredHolidays {
     return _holidays.where((h) {
@@ -61,7 +82,7 @@ class HolidayController extends ChangeNotifier {
           final dateParsed = DateTime.tryParse(item['date'] ?? '') ?? DateTime.now();
           final dateKey = '${dateParsed.year}-${dateParsed.month.toString().padLeft(2, '0')}-${dateParsed.day.toString().padLeft(2, '0')}';
           final type = (item['type'] ?? 'Optional').toString().trim();
-          final dedupeKey = '${name.toLowerCase()}_${dateKey}';
+          final dedupeKey = '${name.toLowerCase()}_$dateKey';
 
           if (!seenKeys.contains(dedupeKey)) {
             seenKeys.add(dedupeKey);
@@ -89,5 +110,13 @@ class HolidayController extends ChangeNotifier {
   void setMonth(int? month) {
     _selectedMonth = month;
     notifyListeners();
+  }
+
+  void resetFilters({bool notify = true}) {
+    _selectedYear = DateTime.now().year;
+    _selectedMonth = null;
+    if (notify) {
+      notifyListeners();
+    }
   }
 }

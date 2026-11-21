@@ -42,6 +42,20 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
   List<TourModel> _targetTours = [];
   bool _isLoadingTours = false;
 
+  LeaveController? _cachedLeaveController;
+  TourController? _cachedTourController;
+  AuthController? _cachedAuthController;
+  ProfileController? _cachedProfileController;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _cachedLeaveController = context.read<LeaveController>();
+    _cachedTourController = context.read<TourController>();
+    _cachedAuthController = context.read<AuthController>();
+    _cachedProfileController = context.read<ProfileController>();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -223,23 +237,22 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
   @override
   void dispose() {
     _tabController.dispose();
-    try {
-      final leaveController = context.read<LeaveController>();
-      final tourController = context.read<TourController>();
-      final authController = context.read<AuthController>();
-      final profileController = context.read<ProfileController>();
-      
+    final auth = _cachedAuthController;
+    final profile = _cachedProfileController;
+    final leave = _cachedLeaveController;
+    final tour = _cachedTourController;
+    if (auth != null && profile != null && leave != null && tour != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final user = authController.user;
+        final user = auth.user;
         if (user != null) {
           final empId = user.employeeId;
-          profileController.fetchEmployeeProfile(empId);
-          leaveController.fetchLeaves(empId);
-          leaveController.fetchBalances(empId);
-          tourController.fetchTours(empId);
+          profile.fetchEmployeeProfile(empId);
+          leave.fetchLeaves(empId);
+          leave.fetchBalances(empId);
+          tour.fetchTours(empId);
         }
       });
-    } catch (_) {}
+    }
     super.dispose();
   }
 
@@ -364,10 +377,26 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
     final emp = detailedEmp ?? widget.employee;
 
     final rawList = ProfileController.rawEmployees;
+    final cleanEmpId = (emp.employeeId ?? '').toString().trim().replaceAll(RegExp('^0+'), '');
     final Map<String, dynamic> raw = rawList.firstWhere(
-      (e) => e['empNo'] == emp.employeeId,
+      (e) => (e['empNo'] ?? '').toString().trim().replaceAll(RegExp('^0+'), '') == cleanEmpId,
       orElse: () => <String, dynamic>{},
     );
+
+    final maritalVal = (() {
+      final mEmp = (emp.maritalStatus ?? '').toString().trim();
+      if (mEmp.isNotEmpty && mEmp != 'N/A') return mEmp;
+      final mRaw = (raw['marital'] ?? raw['maritalStatus'] ?? raw['marital_status'])?.toString().trim() ?? '';
+      if (mRaw.isNotEmpty && mRaw != 'N/A') return mRaw;
+      if (emp.familyMembers != null && emp.familyMembers is List && (emp.familyMembers as List).isNotEmpty) {
+        for (var f in (emp.familyMembers as List)) {
+          final rel = (f['relation'] ?? '').toString().trim().toLowerCase();
+          if (rel == 'spouse') return 'Married';
+        }
+        return 'Single';
+      }
+      return '';
+    })();
 
     final Map<String, dynamic> data = {
       'empNo': raw['empNo'] ?? emp.employeeId,
@@ -396,7 +425,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
       'dopp': _formatRawDate(raw['dopp'] ?? emp.dopp),
       'retireDate': _formatRawDate(raw['retireDate'] ?? emp.retirementDate),
       'caste': raw['caste'] ?? emp.category,
-      'marital': raw['marital'] ?? emp.maritalStatus,
+      'marital': maritalVal.isNotEmpty ? maritalVal : 'N/A',
       'mobile': raw['mobile'] ?? emp.mobileNumber,
       'email': (emp.email.toString().trim().isNotEmpty && emp.email != 'N/A') ? emp.email : (raw['email']?.toString() ?? 'N/A'),
       'voter': raw['voter'] ?? 'N/A',
@@ -849,21 +878,24 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Container(
-                          width: 36,
-                          height: 36,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
+                          width: 38,
+                          height: 38,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
                             shape: BoxShape.circle,
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.05),
+                                blurRadius: 4,
+                                offset: const Offset(0, 1),
+                              ),
+                            ],
                           ),
-                          alignment: Alignment.center,
-                          child: const Text(
-                            'मॉयल\nMOIL',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 6.5,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
+                          child: Image.asset(
+                            'assets/images/moil_logo.png',
+                            fit: BoxFit.contain,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -882,7 +914,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Text(
-                          'Human Resource Information System',
+                          'MOIL HR System',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -907,21 +939,24 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                     Row(
                       children: [
                         Container(
-                          width: 36,
-                          height: 36,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
+                          width: 38,
+                          height: 38,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
                             shape: BoxShape.circle,
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.05),
+                                blurRadius: 4,
+                                offset: const Offset(0, 1),
+                              ),
+                            ],
                           ),
-                          alignment: Alignment.center,
-                          child: const Text(
-                            'मॉयल\nMOIL',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 6.5,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
+                          child: Image.asset(
+                            'assets/images/moil_logo.png',
+                            fit: BoxFit.contain,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -939,7 +974,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Text(
-                          'Human Resource Information System',
+                          'MOIL HR System',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -1264,7 +1299,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     LeaveTypeBadge(type: leave.leaveType),
-                    StatusBadge(status: leave.status),
+                    StatusBadge(status: (leave.approvalStatus?.isNotEmpty == true) ? leave.approvalStatus! : leave.status),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -1336,7 +1371,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                       tour.tourType,
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
                     ),
-                    StatusBadge(status: tour.status),
+                    StatusBadge(status: (tour.approvalStatus?.isNotEmpty == true) ? tour.approvalStatus! : tour.status),
                   ],
                 ),
                 const SizedBox(height: 8),

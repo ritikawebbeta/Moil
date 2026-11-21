@@ -15,7 +15,8 @@ import 'leave_encashment_screen.dart';
 import 'leave_calendar_screen.dart';
 
 class LeaveScreen extends StatefulWidget {
-  const LeaveScreen({super.key});
+  final int initialTabIndex;
+  const LeaveScreen({super.key, this.initialTabIndex = 0});
 
   @override
   State<LeaveScreen> createState() => _LeaveScreenState();
@@ -23,23 +24,41 @@ class LeaveScreen extends StatefulWidget {
 
 class _LeaveScreenState extends State<LeaveScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  LeaveController? _leaveController;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _leaveController = context.read<LeaveController>();
+  }
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    final leaveController = context.read<LeaveController>();
+    final initialTab = widget.initialTabIndex != 0
+        ? widget.initialTabIndex
+        : leaveController.activeTabIndex;
+
+    _tabController = TabController(
+      length: 5,
+      vsync: this,
+      initialIndex: initialTab,
+    );
     _tabController.addListener(_onTabChanged);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final auth = context.read<AuthController>();
       final user = auth.user;
       if (user != null) {
-        context.read<LeaveController>().fetchLeaves(user.employeeId);
-        context.read<LeaveController>().fetchBalances(user.employeeId);
+        leaveController.fetchLeaves(user.employeeId);
+        leaveController.fetchBalances(user.employeeId);
       }
 
-      final leaveController = context.read<LeaveController>();
-      _tabController.index = leaveController.activeTabIndex;
+      leaveController.setActiveTabIndex(initialTab);
+      if (_tabController.index != initialTab) {
+        _tabController.index = initialTab;
+      }
       leaveController.addListener(_onLeaveControllerChanged);
     });
   }
@@ -47,25 +66,29 @@ class _LeaveScreenState extends State<LeaveScreen> with SingleTickerProviderStat
   @override
   void dispose() {
     _tabController.removeListener(_onTabChanged);
-    try {
-      context.read<LeaveController>().removeListener(_onLeaveControllerChanged);
-    } catch (_) {}
+    _leaveController?.removeListener(_onLeaveControllerChanged);
+    _leaveController?.resetFilters(notify: false);
     _tabController.dispose();
     super.dispose();
   }
 
   void _onTabChanged() {
-    if (!mounted) return;
-    final controller = context.read<LeaveController>();
-    if (controller.activeTabIndex != _tabController.index) {
-      controller.setActiveTabIndex(_tabController.index);
-    }
+    if (!mounted || _tabController.indexIsChanging) return;
+    final targetIndex = _tabController.index;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        final controller = context.read<LeaveController>();
+        if (controller.activeTabIndex != targetIndex) {
+          controller.setActiveTabIndex(targetIndex);
+        }
+      }
+    });
   }
 
   void _onLeaveControllerChanged() {
     if (!mounted) return;
     final controller = context.read<LeaveController>();
-    if (controller.activeTabIndex != _tabController.index) {
+    if (_tabController.index != controller.activeTabIndex && !_tabController.indexIsChanging) {
       _tabController.animateTo(controller.activeTabIndex);
     }
   }
@@ -136,35 +159,110 @@ class _LeaveScreenState extends State<LeaveScreen> with SingleTickerProviderStat
 
   Widget _buildTabBar() {
     return Container(
-      color: AppColors.backgroundSecondary,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: const Border(
+          bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: TabBar(
         controller: _tabController,
         isScrollable: true,
         tabAlignment: TabAlignment.start,
         indicator: BoxDecoration(
-          color: AppColors.primary,
-          borderRadius: BorderRadius.circular(8),
+          gradient: const LinearGradient(
+            colors: [Color(0xFF0F1538), Color(0xFF1B2261)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(10),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F1538).withValues(alpha: 0.25),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
         ),
         indicatorSize: TabBarIndicatorSize.tab,
-        indicatorPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        indicatorPadding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
         labelColor: Colors.white,
-        unselectedLabelColor: AppColors.textSecondary,
+        unselectedLabelColor: const Color(0xFF64748B),
         labelStyle: const TextStyle(
           fontSize: 13,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
         ),
         unselectedLabelStyle: const TextStyle(
           fontSize: 13,
-          fontWeight: FontWeight.w400,
+          fontWeight: FontWeight.w500,
         ),
-        dividerColor: AppColors.cardBorder,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        dividerColor: Colors.transparent,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         tabs: const [
-          Tab(text: 'Leave Status'),
-          Tab(text: 'Leave Quota'),
-          Tab(text: 'Leave Apply'),
-          Tab(text: 'Leave Encashment'),
-          Tab(text: 'Leave Calendar'),
+          Tab(
+            height: 44,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.assignment_outlined, size: 16),
+                SizedBox(width: 6),
+                Text('Leave Status'),
+              ],
+            ),
+          ),
+          Tab(
+            height: 44,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.pie_chart_outline_rounded, size: 16),
+                SizedBox(width: 6),
+                Text('Leave Quota'),
+              ],
+            ),
+          ),
+          Tab(
+            height: 44,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.add_circle_outline_rounded, size: 16),
+                SizedBox(width: 6),
+                Text('Leave Apply'),
+              ],
+            ),
+          ),
+          Tab(
+            height: 44,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.account_balance_wallet_outlined, size: 16),
+                SizedBox(width: 6),
+                Text('Leave Encashment'),
+              ],
+            ),
+          ),
+          Tab(
+            height: 44,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.calendar_month_outlined, size: 16),
+                SizedBox(width: 6),
+                Text('Leave Calendar'),
+              ],
+            ),
+          ),
         ],
       ),
     );

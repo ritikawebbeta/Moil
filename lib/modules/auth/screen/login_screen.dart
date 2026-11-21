@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../utils/app_colors.dart';
 import '../../../utils/strings_utils.dart';
 import '../../../widgets/app_widgets.dart';
+import '../../../services/force_update_service.dart';
 import '../controller/auth_controller.dart';
 
 class MoilLogoPainter extends CustomPainter {
@@ -92,9 +93,12 @@ class _LoginScreenState extends State<LoginScreen>
   void initState() {
     super.initState();
     if (kDebugMode) {
+
+     
+
       // _employeeIdController.text = "142";
       // _passwordController.text = "AAZPC5638D2";
-      
+
       //RO
       // _employeeIdController.text = "283";
       // _passwordController.text = "1000225";
@@ -103,8 +107,8 @@ class _LoginScreenState extends State<LoginScreen>
       // _passwordController.text = "1000317";
       // RO1
       //Raja sir
-      _employeeIdController.text = "446";
-      _passwordController.text = "ADIPT5111G2";
+      // _employeeIdController.text = "446";
+      // _passwordController.text = "ADIPT5111G2";
 
       // _employeeIdController.text = "16194";
       //     _passwordController.text = "ACEPT4553B2";
@@ -112,11 +116,12 @@ class _LoginScreenState extends State<LoginScreen>
       // _passwordController.text = "ACEPT4553B";
 
       //10095222
-
+      _employeeIdController.text = "4428";
+      _passwordController.text = "Zinit\$1234";
       //  _employeeIdController.text = "283";
       //     _passwordController.text = "ACQPK5213K2";
 
-// 4428
+      // 4428
       //  _employeeIdController.text = "4428";
       //     _passwordController.text = "bcn@123";
 
@@ -124,6 +129,7 @@ class _LoginScreenState extends State<LoginScreen>
       // _passwordController.text = "AVCPK9659G2";
       // _employeeIdController.text = "141";
       // _passwordController.text = "ABJPV5442P";
+      
       //Swapnil sir
       // _employeeIdController.text = "540";
       // _passwordController.text = "BLTPM3281J2";
@@ -148,6 +154,12 @@ class _LoginScreenState extends State<LoginScreen>
       CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
     );
     _animController.forward();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ForceUpdateService.checkForUpdate(context);
+      }
+    });
   }
 
   @override
@@ -173,7 +185,8 @@ class _LoginScreenState extends State<LoginScreen>
           builder: (ctx) => CompulsoryPasswordChangeDialog(
             onSuccess: () {
               if (mounted) {
-                Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (route) => false);
+                Navigator.pushNamedAndRemoveUntil(
+                    context, '/dashboard', (route) => false);
               }
             },
             onCancel: () {
@@ -182,7 +195,8 @@ class _LoginScreenState extends State<LoginScreen>
           ),
         );
       } else {
-        Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (route) => false);
+        Navigator.pushNamedAndRemoveUntil(
+            context, '/dashboard', (route) => false);
       }
     }
   }
@@ -226,24 +240,24 @@ class _LoginScreenState extends State<LoginScreen>
     return Column(
       children: [
         Container(
-          width: 96,
-          height: 96,
+          width: 104,
+          height: 104,
+          padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: AppColors.primary,
+            color: Colors.white,
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                color: AppColors.primary.withOpacity(0.2),
-                blurRadius: 20,
+                color: Colors.black.withOpacity(0.08),
+                blurRadius: 18,
                 spreadRadius: 2,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
-          child: ClipOval(
-            child: Image.asset(
-              'assets/images/moil_logo.png',
-              fit: BoxFit.cover,
-            ),
+          child: Image.asset(
+            'assets/images/moil_logo.png',
+            fit: BoxFit.contain,
           ),
         ),
         const SizedBox(height: 16),
@@ -252,7 +266,7 @@ class _LoginScreenState extends State<LoginScreen>
           style: TextStyle(
             color: AppColors.primary,
             fontSize: 22,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.bold,
             letterSpacing: 1.5,
           ),
         ),
@@ -266,6 +280,23 @@ class _LoginScreenState extends State<LoginScreen>
             letterSpacing: 1.2,
           ),
         ),
+        const SizedBox(height: 6),
+        // Container(
+        //   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        //   decoration: BoxDecoration(
+        //     color: AppColors.primary.withOpacity(0.08),
+        //     borderRadius: BorderRadius.circular(12),
+        //   ),
+        //   child: const Text(
+        //     'Moil HR System',
+        //     style: TextStyle(
+        //       color: AppColors.primary,
+        //       fontSize: 13,
+        //       fontWeight: FontWeight.w700,
+        //       letterSpacing: 0.6,
+        //     ),
+        //   ),
+        // ),
       ],
     );
   }

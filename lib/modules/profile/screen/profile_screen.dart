@@ -162,10 +162,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildEmployeeInfo(dynamic emp) {
     if (emp == null) return const SizedBox.shrink();
     final rawList = ProfileController.rawEmployees;
+    final cleanEmpId = (emp.employeeId ?? '').toString().trim().replaceAll(RegExp('^0+'), '');
     final Map<String, dynamic> raw = rawList.firstWhere(
-      (e) => e['empNo'] == emp.employeeId,
+      (e) => (e['empNo'] ?? '').toString().trim().replaceAll(RegExp('^0+'), '') == cleanEmpId,
       orElse: () => <String, dynamic>{},
     );
+
+    final maritalVal = (() {
+      final mEmp = (emp.maritalStatus ?? '').toString().trim();
+      if (mEmp.isNotEmpty && mEmp != 'N/A') return mEmp;
+      final mRaw = (raw['marital'] ?? raw['maritalStatus'] ?? raw['marital_status'])?.toString().trim() ?? '';
+      if (mRaw.isNotEmpty && mRaw != 'N/A') return mRaw;
+      if (emp.familyMembers != null && emp.familyMembers is List && (emp.familyMembers as List).isNotEmpty) {
+        for (var f in (emp.familyMembers as List)) {
+          final rel = (f['relation'] ?? '').toString().trim().toLowerCase();
+          if (rel == 'spouse') return 'Married';
+        }
+        return 'Single';
+      }
+      return '';
+    })();
 
     final Map<String, dynamic> data = {
       'empNo': raw['empNo'] ?? emp.employeeId,
@@ -194,7 +210,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       'dopp': _formatRawDate(raw['dopp'] ?? emp.dopp),
       'retireDate': _formatRawDate(raw['retireDate'] ?? emp.retirementDate),
       'caste': raw['caste'] ?? emp.category,
-      'marital': raw['marital'] ?? emp.maritalStatus,
+      'marital': maritalVal.isNotEmpty ? maritalVal : 'N/A',
       'mobile': raw['mobile'] ?? emp.mobileNumber,
       'email': (emp.email.toString().trim().isNotEmpty && emp.email != 'N/A') ? emp.email : (raw['email']?.toString() ?? 'N/A'),
       'voter': raw['voter'] ?? 'N/A',
@@ -353,14 +369,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Widget cellText(String text, {bool bold = false, TextAlign align = TextAlign.left, Color? bgColor}) {
       return Container(
         color: bgColor,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7.5),
         child: Text(
           text,
           textAlign: align,
           style: TextStyle(
-            fontSize: 10,
-            fontWeight: bold ? FontWeight.bold : FontWeight.normal,
-            color: Colors.black87,
+            fontSize: 11,
+            fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+            color: bold ? const Color(0xFF334155) : const Color(0xFF0F172A),
           ),
         ),
       );
@@ -369,16 +385,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Widget sectionHeader(String title) {
       return Container(
         width: double.infinity,
-        color: Colors.grey.shade200,
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Text(
           title,
           textAlign: TextAlign.center,
           style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            color: Colors.black87,
-            letterSpacing: 0.5,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+            color: AppColors.primary,
+            letterSpacing: 0.6,
           ),
         ),
       );
@@ -625,17 +645,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Widget contentCard = Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade300),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 12,
+            color: const Color(0xFF0F172A).withValues(alpha: 0.05),
+            blurRadius: 16,
             offset: const Offset(0, 4),
           ),
         ],
       ),
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -647,21 +667,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Container(
-                          width: 36,
-                          height: 36,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
+                          width: 38,
+                          height: 38,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
                             shape: BoxShape.circle,
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.05),
+                                blurRadius: 4,
+                                offset: const Offset(0, 1),
+                              ),
+                            ],
                           ),
-                          alignment: Alignment.center,
-                          child: const Text(
-                            'मॉयल\nMOIL',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 6.5,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
+                          child: Image.asset(
+                            'assets/images/moil_logo.png',
+                            fit: BoxFit.contain,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -680,7 +703,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Text(
-                          'Human Resource Information System',
+                          'MOIL HR System',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -705,21 +728,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     Row(
                       children: [
                         Container(
-                          width: 36,
-                          height: 36,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
+                          width: 38,
+                          height: 38,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
                             shape: BoxShape.circle,
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.05),
+                                blurRadius: 4,
+                                offset: const Offset(0, 1),
+                              ),
+                            ],
                           ),
-                          alignment: Alignment.center,
-                          child: const Text(
-                            'मॉयल\nMOIL',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 6.5,
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
+                          child: Image.asset(
+                            'assets/images/moil_logo.png',
+                            fit: BoxFit.contain,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -737,7 +763,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Text(
-                          'Human Resource Information System',
+                          'MOIL HR System',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
@@ -1146,49 +1172,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.logout_rounded,
           label: 'Logout',
           color: AppColors.error,
-          onTap: () {
-            showDialog(
+          onTap: () async {
+            final confirmed = await AppPopupDialog.showConfirm(
               context: context,
-              builder: (BuildContext context) {
-                return AlertDialog(
-                  backgroundColor: AppColors.cardBg,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  title: const Row(
-                    children: [
-                      Icon(Icons.warning_amber_rounded, color: AppColors.warning, size: 24),
-                      SizedBox(width: 8),
-                      Text(
-                        'Confirm Logout',
-                        style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                  content: const Text(
-                    'Are you sure you want to log out of MOIL LMS?',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-                    ),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.error,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                      onPressed: () {
-                        Navigator.of(context).pop(); // Close dialog
-                        authController.logout();
-                        Navigator.pushReplacementNamed(context, '/login');
-                      },
-                      child: const Text('Logout'),
-                    ),
-                  ],
-                );
-              },
+              title: 'Confirm Logout',
+              message: 'Are you sure you want to log out of Moil HR System? You will need to sign in again to access your account.',
+              confirmText: 'Logout',
+              cancelText: 'Cancel',
+              isDestructive: true,
+              icon: Icons.logout_rounded,
             );
+            if (confirmed == true && context.mounted) {
+              authController.logout();
+              Navigator.pushReplacementNamed(context, '/login');
+            }
           },
         ),
       ],

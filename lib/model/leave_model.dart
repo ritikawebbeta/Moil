@@ -18,6 +18,8 @@ class LeaveModel {
   final String? remarks;
   final DateTime? appliedOn;
   final DateTime? approvedOn;
+  final String? approvalStatus;
+  final String? approverName;
 
   const LeaveModel({
     required this.id,
@@ -31,6 +33,8 @@ class LeaveModel {
     this.processor,
     this.processor1,
     required this.status,
+    this.approvalStatus,
+    this.approverName,
     this.absenceHours,
     this.used,
     this.reason,
@@ -69,7 +73,8 @@ class LeaveModel {
     DateTime? parseNullableDate(dynamic val) {
       if (val == null || val.toString().trim().isEmpty || val.toString() == 'null') return null;
       final str = val.toString().trim().replaceAll(' ', 'T');
-      return DateTime.tryParse(str);
+      final parsed = DateTime.tryParse(str);
+      return parsed?.toLocal();
     }
 
     final startDate = parseDate(json['startDate'], fallbackVal: json['appliedOn']);
@@ -87,6 +92,8 @@ class LeaveModel {
       processor: json['processor']?.toString(),
       processor1: json['processor1']?.toString(),
       status: json['status']?.toString() ?? 'Pending',
+      approvalStatus: json['approvalStatus']?.toString(),
+      approverName: json['approverName']?.toString(),
       absenceHours: (json['absenceHours'] as num?)?.toDouble(),
       used: json['used']?.toString(),
       reason: json['reason']?.toString(),
@@ -109,6 +116,8 @@ class LeaveModel {
       'processor': processor,
       'processor1': processor1,
       'status': status,
+      'approvalStatus': approvalStatus,
+      'approverName': approverName,
       'absenceHours': absenceHours,
       'used': used,
       'reason': reason,
@@ -185,6 +194,7 @@ class LeaveApplicationRequest {
       'duration': duration,
       'processor': processor,
       'note': note,
+      'reason': note,
     };
   }
 }

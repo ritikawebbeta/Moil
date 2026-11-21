@@ -29,64 +29,39 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     });
   }
 
-  void _confirmDeleteAll(BuildContext context, NotificationController controller) {
-    showDialog(
+  void _confirmDeleteAll(BuildContext context, NotificationController controller) async {
+    final confirmed = await AppPopupDialog.showConfirm(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: const Text('Delete All Notifications', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: const Text('Are you sure you want to delete all notifications? This action cannot be undone.', style: TextStyle(fontSize: 13)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              controller.deleteAllNotifications();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('All notifications deleted.'),
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            child: const Text('Delete All'),
-          ),
-        ],
-      ),
+      title: 'Delete All Notifications',
+      message: 'Are you sure you want to delete all notifications? This action cannot be undone.',
+      confirmText: 'Delete All',
+      cancelText: 'Cancel',
+      isDestructive: true,
+      icon: Icons.delete_sweep_rounded,
     );
+
+    if (confirmed == true) {
+      controller.deleteAllNotifications();
+      if (context.mounted) {
+        AppPopupDialog.showSuccess(
+          context: context,
+          title: 'Notifications Cleared',
+          message: 'All notifications have been removed successfully.',
+          buttonText: 'Done',
+        );
+      }
+    }
   }
 
   Future<bool> _confirmDeleteSingle(BuildContext context, NotificationController controller, NotificationModel notif) async {
-    final result = await showDialog<bool>(
+    final result = await AppPopupDialog.showConfirm(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: const Text('Delete Notification', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: Text('Are you sure you want to delete "${notif.title}"?', style: const TextStyle(fontSize: 13)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      title: 'Delete Notification',
+      message: 'Are you sure you want to delete "${notif.title}"?',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      isDestructive: true,
+      icon: Icons.delete_outline_rounded,
     );
     if (result == true) {
       controller.deleteNotification(notif.id);
@@ -256,13 +231,13 @@ class _NotifCard extends StatelessWidget {
           color: notif.isRead ? AppColors.backgroundSecondary : AppColors.cardBg,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: notif.isRead ? AppColors.cardBorder : AppColors.primary.withOpacity(0.2),
+            color: notif.isRead ? AppColors.cardBorder : AppColors.primary.withValues(alpha: 0.2),
           ),
           boxShadow: notif.isRead
               ? null
               : [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.02),
+                    color: Colors.black.withValues(alpha: 0.02),
                     blurRadius: 10,
                     offset: const Offset(0, 2),
                   ),
@@ -275,7 +250,7 @@ class _NotifCard extends StatelessWidget {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: _iconColor.withOpacity(0.08),
+                color: _iconColor.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(_icon, color: _iconColor, size: 22),
@@ -335,11 +310,12 @@ class _NotifCard extends StatelessWidget {
   }
 
   String _formatTime(DateTime dt) {
+    final localDt = dt.isUtc ? dt.toLocal() : dt;
     final now = DateTime.now();
-    final diff = now.difference(dt);
-    if (diff.inMinutes < 1) return 'Just now';
+    final diff = now.difference(localDt);
+    if (diff.isNegative || diff.inMinutes < 1) return 'Just now';
     if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
     if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return DateFormat('dd-MM-yyyy HH:mm').format(dt);
+    return DateFormat('dd-MM-yyyy HH:mm').format(localDt);
   }
 }

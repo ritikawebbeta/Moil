@@ -1,9 +1,14 @@
+// lib/modules/bottom_nav_bar/screen/bottom_nav_bar_screen.dart
+// Executive Responsive Navigation System with Senior-Friendly Typography & Luxury Web Sidebar
+
+import 'package:employee_management/modules/notifications/screen/notifications_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../utils/app_colors.dart';
 import '../../../widgets/app_widgets.dart';
+import '../../../widgets/employee_avatar_widget.dart';
 import '../../notifications/controller/notification_controller.dart';
 import '../../leave/controller/leave_controller.dart';
 import '../../auth/controller/auth_controller.dart';
@@ -23,6 +28,7 @@ import '../../payslip/screen/payslip_screen.dart';
 import '../../holiday/screen/holiday_screen.dart';
 import '../../approval/screen/approval_screen.dart';
 import '../../../model/user_model.dart';
+import '../../../services/force_update_service.dart';
 
 class BottomNavBarScreen extends StatefulWidget {
   const BottomNavBarScreen({super.key});
@@ -32,7 +38,7 @@ class BottomNavBarScreen extends StatefulWidget {
 }
 
 class _BottomNavBarScreenState extends State<BottomNavBarScreen> {
-  bool _isSidebarCollapsed = false; // State for web sidebar size
+  bool _isSidebarCollapsed = false;
   bool _isLeaveMenuExpanded = false;
   bool _userHasToggled = false;
 
@@ -40,142 +46,28 @@ class _BottomNavBarScreenState extends State<BottomNavBarScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final auth = context.read<AuthController>();
-      context.read<NotificationController>().fetchNotifications();
-      if (auth.user != null) {
-        context.read<LeaveController>().fetchLeaves(auth.user!.employeeId);
-        context.read<LeaveController>().fetchBalances(auth.user!.employeeId);
-        context.read<ProfileController>().fetchAllEmployees();
-      }
-
-      // Add listener to automatically restore logged in user context on tab switch!
-      context.read<BottomNavBarController>().addListener(_onTabChanged);
-
-      // Auto-select tab index based on route name on startup/refresh
-      final routeName = ModalRoute.of(context)?.settings.name;
-      if (routeName != null) {
-        final controller = context.read<BottomNavBarController>();
-        switch (routeName) {
-          case '/dashboard':
-            controller.setSelectedIndex(0);
-            break;
-          case '/leave':
-            controller.setSelectedIndex(1);
-            break;
-          case '/tour':
-            controller.setSelectedIndex(2);
-            break;
-          case '/profile':
-            controller.setSelectedIndex(3);
-            break;
-          case '/directory':
-            controller.setSelectedIndex(4);
-            break;
-          case '/paysips':
-          case '/payslips':
-            controller.setSelectedIndex(5);
-            break;
-          case '/holidays':
-            controller.setSelectedIndex(6);
-            break;
-          case '/approvals':
-            controller.setSelectedIndex(7);
-            break;
-        }
+      if (mounted) {
+        ForceUpdateService.checkForUpdate(context);
       }
     });
   }
 
-  @override
-  void dispose() {
-    try {
-      context.read<BottomNavBarController>().removeListener(_onTabChanged);
-    } catch (_) {}
-    super.dispose();
-  }
-
-  void _onTabChanged() {
-    if (!mounted) return;
-    final controller = context.read<BottomNavBarController>();
-    final index = controller.selectedIndex;
-    
-    // Fetch Directory only when Directory tab (index 4) is selected
-    if (index == 4) {
-      final profileCtrl = context.read<ProfileController>();
-      if (profileCtrl.employees.isEmpty && !profileCtrl.isLoading) {
-        profileCtrl.fetchAllEmployees();
-      }
-    }
-  }
-
-  bool _getIsReportingOfficer(UserModel? user) {
-    if (user == null) return false;
-    final loggedInEmpNo = user.employeeId.trim().replaceAll(RegExp('^0+'), '');
-    if (loggedInEmpNo.isEmpty) return false;
-
-    if (ProfileController.rawEmployees.isNotEmpty) {
-      return ProfileController.rawEmployees.any((emp) {
-        final ro = (emp['reportingOfficer']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
-        final ro1 = (emp['reportingOfficer1']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
-        return ro == loggedInEmpNo || ro1 == loggedInEmpNo;
-      });
-    }
-
-    final profileCtrl = context.read<ProfileController>();
-    if (profileCtrl.employees.isNotEmpty) {
-      return profileCtrl.employees.any((emp) {
-        final ro = emp.reportingOfficer.trim().replaceAll(RegExp('^0+'), '');
-        final ro1 = emp.reportingOfficer1.trim().replaceAll(RegExp('^0+'), '');
-        return ro == loggedInEmpNo || ro1 == loggedInEmpNo;
-      });
-    }
-
-    return false;
-  }
-
-  void _showLogoutConfirmation(BuildContext context) {
-    showDialog(
+  void _showLogoutConfirmation(BuildContext context) async {
+    final confirmed = await AppPopupDialog.showConfirm(
       context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          backgroundColor: AppColors.cardBg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: AppColors.warning, size: 24),
-              SizedBox(width: 8),
-              Text(
-                'Confirm Logout',
-                style: TextStyle(color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-          content: const Text(
-            'Are you sure you want to log out of MOIL LMS?',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.error,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              onPressed: () {
-                Navigator.of(context).pop(); // Close dialog
-                context.read<AuthController>().logout();
-                Navigator.pushReplacementNamed(context, '/login');
-              },
-              child: const Text('Logout'),
-            ),
-          ],
-        );
-      },
+      title: 'Confirm Logout',
+      message:
+          'Are you sure you want to log out of Moil HR System? You will need to sign in again to access your account.',
+      confirmText: 'Logout',
+      cancelText: 'Cancel',
+      isDestructive: true,
+      icon: Icons.logout_rounded,
     );
+
+    if (confirmed == true && context.mounted) {
+      context.read<AuthController>().logout();
+      Navigator.pushReplacementNamed(context, '/login');
+    }
   }
 
   @override
@@ -184,22 +76,21 @@ class _BottomNavBarScreenState extends State<BottomNavBarScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWeb = constraints.maxWidth > 800;
-        final isTablet = constraints.maxWidth > 800 && constraints.maxWidth <= 1050;
+        final isWeb = constraints.maxWidth >= 850;
+        final isTablet = constraints.maxWidth >= 850 && constraints.maxWidth <= 1100;
 
         if (!_userHasToggled && isTablet && !_isSidebarCollapsed) {
           _isSidebarCollapsed = true;
         }
 
-        // Prevent index out of bounds in case mobile tab controller is set past mobile range
         int selectedIndex = navBarController.selectedIndex;
         if (!isWeb && selectedIndex > 3) {
           selectedIndex = 0;
         }
 
-        final pages = [
+               final pages = [
           const HomeScreen(),
-          isWeb ? const LeaveStatusPage() : const LeaveScreen(),
+          isWeb ? const LeaveStatusScreen() : const LeaveScreen(),
           const TourScreen(),
           const ProfileScreen(),
           const EmployeeDirectoryScreen(),
@@ -207,10 +98,10 @@ class _BottomNavBarScreenState extends State<BottomNavBarScreen> {
           const HolidayScreen(),
           const ApprovalScreen(),
           // Separate Leave pages for Web
-          const LeaveApplyPage(),
-          const LeaveEncashmentPage(),
-          const LeaveCalendarPage(),
-          const LeaveQuotaPage(),
+          const LeaveApplyScreen(),
+          const LeaveEncashmentScreen(),
+          const LeaveCalendarScreen(),
+          const LeaveBalanceScreen(),
         ];
 
         return PopScope(
@@ -221,41 +112,15 @@ class _BottomNavBarScreenState extends State<BottomNavBarScreen> {
               navBarController.setSelectedIndex(0);
               return;
             }
-            if (kIsWeb) {
-              // On web, do not pop or exit application
-              return;
-            }
-            final shouldExit = await showDialog<bool>(
+            if (kIsWeb) return;
+
+            final shouldExit = await AppPopupDialog.showConfirm(
               context: context,
-              builder: (context) => AlertDialog(
-                backgroundColor: AppColors.cardBg,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                title: const Row(
-                  children: [
-                    Icon(Icons.exit_to_app_rounded, color: AppColors.warning, size: 24),
-                    SizedBox(width: 8),
-                    Text('Exit Application', style: TextStyle(color: AppColors.textPrimary, fontSize: 18, fontWeight: FontWeight.bold)),
-                  ],
-                ),
-                content: const Text(
-                  'Are you sure you want to exit the application?',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(false),
-                    child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-                  ),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.error,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    ),
-                    onPressed: () => Navigator.of(context).pop(true),
-                    child: const Text('Exit', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
+              title: 'Exit Application',
+              message: 'Are you sure you want to exit the Moil HR System application?',
+              confirmText: 'Exit',
+              cancelText: 'Stay',
+              icon: Icons.exit_to_app_rounded,
             );
             if (shouldExit == true) {
               SystemNavigator.pop();
@@ -267,17 +132,394 @@ class _BottomNavBarScreenState extends State<BottomNavBarScreen> {
               children: [
                 if (isWeb) _buildSidebar(navBarController, selectedIndex),
                 Expanded(
-                  child: IndexedStack(
-                    index: selectedIndex,
-                    children: pages,
+                  child: Container(
+                    color: AppColors.background,
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1440),
+                      child: IndexedStack(
+                        index: selectedIndex,
+                        children: pages,
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-            bottomNavigationBar: isWeb ? null : _buildBottomNav(navBarController, selectedIndex),
+            bottomNavigationBar:
+                isWeb ? null : _buildBottomNav(navBarController, selectedIndex),
           ),
         );
       },
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────
+  // Luxury Web Sidebar
+  // ─────────────────────────────────────────────────────────────────
+  Widget _buildSidebar(BottomNavBarController navBarController, int selectedIndex) {
+    final user = context.watch<AuthController>().user;
+    final profileController = context.watch<ProfileController>();
+    final notifController = context.watch<NotificationController>();
+    final isReportingOfficer = profileController.employees.isNotEmpty;
+
+    final double sidebarWidth = _isSidebarCollapsed ? 76 : 280;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeInOut,
+      width: sidebarWidth,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF0F1538), Color(0xFF1B2261), Color(0xFF141944)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black26,
+            blurRadius: 16,
+            offset: Offset(4, 0),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          // ─── 1. Sidebar Brand Header ───
+          Container(
+            padding: EdgeInsets.symmetric(
+              vertical: 18,
+              horizontal: _isSidebarCollapsed ? 12 : 16,
+            ),
+            decoration: const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: Colors.white12, width: 1),
+              ),
+            ),
+            child: _isSidebarCollapsed
+                ? Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.15),
+                              blurRadius: 6,
+                            ),
+                          ],
+                        ),
+                        child: Image.asset(
+                          'assets/images/moil_logo.png',
+                          width: 24,
+                          height: 24,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      IconButton(
+                        tooltip: 'Expand Sidebar',
+                        icon: const Icon(Icons.menu_open_rounded, color: Colors.white70, size: 22),
+                        onPressed: () => setState(() {
+                          _isSidebarCollapsed = false;
+                          _userHasToggled = true;
+                        }),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.15),
+                              blurRadius: 6,
+                            ),
+                          ],
+                        ),
+                        child: Image.asset(
+                          'assets/images/moil_logo.png',
+                          width: 28,
+                          height: 28,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'MOIL Limited',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                            Text(
+                              'HR Enterprise Portal',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Collapse Sidebar',
+                        icon: const Icon(Icons.menu_rounded, color: Colors.white70, size: 22),
+                        onPressed: () => setState(() {
+                          _isSidebarCollapsed = true;
+                          _userHasToggled = true;
+                        }),
+                      ),
+                    ],
+                  ),
+          ),
+
+          // ─── 2. User Identity Mini Card (when expanded) ───
+          if (!_isSidebarCollapsed)
+            Container(
+              margin: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white.withOpacity(0.10)),
+              ),
+              child: Row(
+                children: [
+                  EmployeeAvatarWidget(
+                    empNo: user?.employeeId ?? '',
+                    width: 42,
+                    height: 42,
+                    borderRadius: BorderRadius.circular(21),
+                    showBorder: true,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user?.name ?? 'Employee',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF59E0B).withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                '#${user?.employeeId ?? '000000'}',
+                                style: const TextStyle(
+                                  color: Color(0xFFFBBF24),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                user?.designation ?? '',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w400,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          const SizedBox(height: 8),
+
+          // ─── 3. Nav Menu Items (Large & Senior-Friendly) ───
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.symmetric(
+                horizontal: _isSidebarCollapsed ? 8 : 12,
+                vertical: 4,
+              ),
+              children: [
+                if (!_isSidebarCollapsed) _buildSectionHeader('MAIN SERVICES'),
+
+                _buildSidebarTile(
+                  icon: Icons.dashboard_outlined,
+                  activeIcon: Icons.dashboard_rounded,
+                  label: 'Dashboard',
+                  isSelected: selectedIndex == 0,
+                  onTap: () => navBarController.setSelectedIndex(0),
+                ),
+
+                _buildLeaveSubmenuTile(navBarController, selectedIndex),
+
+                _buildSidebarTile(
+                  icon: Icons.flight_takeoff_outlined,
+                  activeIcon: Icons.flight_takeoff_rounded,
+                  label: 'Tour Request',
+                  isSelected: selectedIndex == 2,
+                  onTap: () => navBarController.setSelectedIndex(2),
+                ),
+
+                _buildSidebarTile(
+                  icon: Icons.receipt_long_outlined,
+                  activeIcon: Icons.receipt_long_rounded,
+                  label: 'Payslips & Salary',
+                  isSelected: selectedIndex == 5,
+                  onTap: () => navBarController.setSelectedIndex(5),
+                ),
+
+                _buildSidebarTile(
+                  icon: Icons.calendar_month_outlined,
+                  activeIcon: Icons.calendar_month_rounded,
+                  label: 'Holiday Calendar',
+                  isSelected: selectedIndex == 6,
+                  onTap: () => navBarController.setSelectedIndex(6),
+                ),
+
+                if (isReportingOfficer) ...[
+                  if (!_isSidebarCollapsed) _buildSectionHeader('MANAGEMENT'),
+                  _buildSidebarTile(
+                    icon: Icons.groups_outlined,
+                    activeIcon: Icons.groups_rounded,
+                    label: 'Employee Directory',
+                    isSelected: selectedIndex == 4,
+                    onTap: () => navBarController.setSelectedIndex(4),
+                  ),
+                  _buildSidebarTile(
+                    icon: Icons.verified_user_outlined,
+                    activeIcon: Icons.verified_user_rounded,
+                    label: 'Pending Approvals',
+                    isSelected: selectedIndex == 7,
+                    onTap: () => navBarController.setSelectedIndex(7),
+                  ),
+                ],
+
+                if (!_isSidebarCollapsed) _buildSectionHeader('MY ACCOUNT'),
+
+                _buildSidebarTile(
+                  icon: Icons.person_outline_rounded,
+                  activeIcon: Icons.person_rounded,
+                  label: 'My Profile',
+                  isSelected: selectedIndex == 3,
+                  onTap: () => navBarController.setSelectedIndex(3),
+                ),
+
+                _buildSidebarTile(
+                  icon: Icons.notifications_none_rounded,
+                  activeIcon: Icons.notifications_active_rounded,
+                  label: 'Notifications',
+                  badgeCount: notifController.unreadCount,
+                  isSelected: false,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          // ─── 4. Logout Action ───
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: _isSidebarCollapsed ? 8 : 12,
+              vertical: 8,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                hoverColor: AppColors.error.withOpacity(0.12),
+                onTap: () => _showLogoutConfirmation(context),
+                child: Container(
+                  height: 48,
+                  padding: EdgeInsets.symmetric(horizontal: _isSidebarCollapsed ? 0 : 16),
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisAlignment: _isSidebarCollapsed
+                        ? MainAxisAlignment.center
+                        : MainAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.logout_rounded, color: Color(0xFFFCA5A5), size: 22),
+                      if (!_isSidebarCollapsed) ...[
+                        const SizedBox(width: 14),
+                        const Text(
+                          'Logout',
+                          style: TextStyle(
+                            color: Color(0xFFFCA5A5),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // ─── 5. Footer ───
+          if (!_isSidebarCollapsed)
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: const Text(
+                'v2.0.0 · MOIL HR System',
+                style: TextStyle(color: Colors.white38, fontSize: 11),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────
+  // Sidebar Sub-Widgets
+  // ─────────────────────────────────────────────────────────────────
+  Widget _buildSectionHeader(String title) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: Colors.white38,
+          fontSize: 11.5,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 1.2,
+        ),
+      ),
     );
   }
 
@@ -287,40 +529,182 @@ class _BottomNavBarScreenState extends State<BottomNavBarScreen> {
     required String label,
     required bool isSelected,
     required VoidCallback onTap,
+    int badgeCount = 0,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
-      child: ListTile(
-        selected: isSelected,
-        onTap: onTap,
-        contentPadding: _isSidebarCollapsed ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 16),
-        title: _isSidebarCollapsed
-            ? Center(
-                child: Icon(
+      child: Material(
+        color: isSelected ? Colors.white : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        elevation: isSelected ? 2 : 0,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          hoverColor: isSelected ? Colors.white : Colors.white.withOpacity(0.08),
+          onTap: onTap,
+          child: Container(
+            height: 48,
+            padding: EdgeInsets.symmetric(horizontal: _isSidebarCollapsed ? 0 : 14),
+            child: Row(
+              mainAxisAlignment: _isSidebarCollapsed
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.start,
+              children: [
+                // Active golden accent indicator on the left
+                if (!_isSidebarCollapsed && isSelected)
+                  Container(
+                    width: 4,
+                    height: 22,
+                    margin: const EdgeInsets.only(right: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF59E0B),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                Icon(
                   isSelected ? activeIcon : icon,
-                  color: isSelected ? Colors.white : Colors.white70,
-                  size: 20,
+                  color: isSelected ? AppColors.primary : Colors.white,
+                  size: 22,
                 ),
-              )
-            : Text(
-                label,
-                style: TextStyle(
-                  color: isSelected ? Colors.white : Colors.white70,
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                ),
-              ),
-        leading: _isSidebarCollapsed
-            ? null
-            : Icon(
-                isSelected ? activeIcon : icon,
-                color: isSelected ? Colors.white : Colors.white70,
-                size: 20,
-              ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        selectedTileColor: Colors.white12,
-        dense: true,
+                if (!_isSidebarCollapsed) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: isSelected ? AppColors.primary : Colors.white,
+                        fontSize: 15,
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (badgeCount > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.error,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$badgeCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
+    );
+  }
+
+  Widget _buildLeaveSubmenuTile(
+      BottomNavBarController navBarController, int selectedIndex) {
+    final isSelected = selectedIndex == 1 ||
+        selectedIndex == 8 ||
+        selectedIndex == 9 ||
+        selectedIndex == 10 ||
+        selectedIndex == 11;
+
+    if (_isSidebarCollapsed) {
+      return _buildSidebarTile(
+        icon: Icons.event_note_outlined,
+        activeIcon: Icons.event_note_rounded,
+        label: 'Leave Management',
+        isSelected: isSelected,
+        onTap: () => navBarController.setSelectedIndex(1),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Material(
+            color: isSelected ? Colors.white.withOpacity(0.12) : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              hoverColor: Colors.white.withOpacity(0.08),
+              onTap: () {
+                setState(() => _isLeaveMenuExpanded = !_isLeaveMenuExpanded);
+                navBarController.setSelectedIndex(1);
+              },
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  children: [
+                    Icon(
+                      isSelected ? Icons.event_note_rounded : Icons.event_note_outlined,
+                      color: isSelected ? Colors.white : Colors.white70,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Leave Services',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      _isLeaveMenuExpanded
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      color: Colors.white70,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (_isLeaveMenuExpanded)
+          Padding(
+            padding: const EdgeInsets.only(left: 18, bottom: 6),
+            child: Column(
+              children: [
+                _buildSubmenuItem(
+                  label: 'Leave Status & History',
+                  isSelected: selectedIndex == 1,
+                  onTap: () => navBarController.setSelectedIndex(1),
+                ),
+                _buildSubmenuItem(
+                  label: 'Apply for Leave',
+                  isSelected: selectedIndex == 8,
+                  onTap: () => navBarController.setSelectedIndex(8),
+                ),
+                _buildSubmenuItem(
+                  label: 'Leave Balance / Quota',
+                  isSelected: selectedIndex == 11,
+                  onTap: () => navBarController.setSelectedIndex(11),
+                ),
+                _buildSubmenuItem(
+                  label: 'Leave Encashment',
+                  isSelected: selectedIndex == 9,
+                  onTap: () => navBarController.setSelectedIndex(9),
+                ),
+                _buildSubmenuItem(
+                  label: 'Department Calendar',
+                  isSelected: selectedIndex == 10,
+                  onTap: () => navBarController.setSelectedIndex(10),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 
@@ -330,479 +714,138 @@ class _BottomNavBarScreenState extends State<BottomNavBarScreen> {
     required VoidCallback onTap,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
-      child: ListTile(
-        onTap: onTap,
-        title: Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? Colors.white : Colors.white60,
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Material(
+        color: isSelected ? Colors.white.withOpacity(0.18) : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          hoverColor: Colors.white10,
+          onTap: onTap,
+          child: Container(
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            alignment: Alignment.centerLeft,
+            child: Row(
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isSelected ? const Color(0xFFF59E0B) : Colors.white38,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: isSelected ? Colors.white : Colors.white70,
+                      fontSize: 14,
+                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        dense: true,
-        visualDensity: const VisualDensity(horizontal: 0, vertical: -4),
-        hoverColor: Colors.white10,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       ),
     );
   }
 
-  Widget _buildLeaveSubmenuTile(BottomNavBarController navBarController, int selectedIndex) {
-    final isSelected = selectedIndex == 1 || selectedIndex == 8 || selectedIndex == 9 || selectedIndex == 10;
-
-    if (_isSidebarCollapsed) {
-      return _buildSidebarTile(
-        icon: Icons.event_note_outlined,
-        activeIcon: Icons.event_note_rounded,
-        label: 'Leave request',
-        isSelected: isSelected,
-        onTap: () {
-          navBarController.setSelectedIndex(1);
-        },
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: ListTile(
-            selected: isSelected,
-            onTap: () {
-              setState(() {
-                _isLeaveMenuExpanded = !_isLeaveMenuExpanded;
-              });
-              navBarController.setSelectedIndex(1);
-            },
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-            title: Row(
-              children: [
-                const Text(
-                  'Leave request',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                  ),
-                ),
-                const Spacer(),
-                Icon(
-                  _isLeaveMenuExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                  color: Colors.white54,
-                  size: 16,
-                ),
-              ],
-            ),
-            leading: Icon(
-              isSelected ? Icons.event_note_rounded : Icons.event_note_outlined,
-              color: isSelected ? Colors.white : Colors.white70,
-              size: 20,
-            ),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            selectedTileColor: Colors.white12,
-            dense: true,
-          ),
-        ),
-        if (_isLeaveMenuExpanded)
-          Padding(
-            padding: const EdgeInsets.only(left: 20, bottom: 8),
-            child: Column(
-              children: [
-                 _buildSubmenuItem(
-                  label: 'Leave Status',
-                  isSelected: selectedIndex == 1,
-                  onTap: () {
-                    navBarController.setSelectedIndex(1);
-                  },
-                ),
-                _buildSubmenuItem(
-                  label: 'Leave Quota',
-                  isSelected: selectedIndex == 11,
-                  onTap: () {
-                    navBarController.setSelectedIndex(11);
-                  },
-                ),
-                _buildSubmenuItem(
-                  label: 'Leave Apply',
-                  isSelected: selectedIndex == 8,
-                  onTap: () {
-                    navBarController.setSelectedIndex(8);
-                  },
-                ),
-                _buildSubmenuItem(
-                  label: 'Leave Encashment',
-                  isSelected: selectedIndex == 9,
-                  onTap: () {
-                    navBarController.setSelectedIndex(9);
-                  },
-                ),
-                _buildSubmenuItem(
-                  label: 'Leave Calendar',
-                  isSelected: selectedIndex == 10,
-                  onTap: () {
-                    navBarController.setSelectedIndex(10);
-                  },
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildSidebar(BottomNavBarController navBarController, int selectedIndex) {
-    final user = context.watch<AuthController>().user;
-    final profileController = context.watch<ProfileController>();
-    final isReportingOfficer = profileController.employees.isNotEmpty;
-
-    return Container(
-      width: _isSidebarCollapsed ? 70 : 250,
-      color: AppColors.primary,
-      child: Column(
-        children: [
-          // Sidebar Header
-          Container(
-            padding: EdgeInsets.symmetric(vertical: 16, horizontal: _isSidebarCollapsed ? 8 : 16),
-            decoration: const BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: Colors.white10,
-                  width: 1,
-                ),
-              ),
-            ),
-            child: _isSidebarCollapsed
-                ? Column(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.menu_rounded, color: Colors.white),
-                        onPressed: () => setState(() {
-                          _isSidebarCollapsed = false;
-                          _userHasToggled = true;
-                        }),
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Image.asset(
-                          'assets/images/moil_logo.png',
-                          width: 20,
-                          height: 20,
-                        ),
-                      ),
-                    ],
-                  )
-                : Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Image.asset(
-                          'assets/images/moil_logo.png',
-                          width: 24,
-                          height: 24,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'MOIL Limited',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text(
-                              user?.name ?? 'Employee',
-                              style: const TextStyle(
-                                color: Colors.white60,
-                                fontSize: 11,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.chevron_left_rounded, color: Colors.white70),
-                        onPressed: () => setState(() {
-                          _isSidebarCollapsed = true;
-                          _userHasToggled = true;
-                        }),
-                      ),
-                    ],
-                  ),
-          ),
-          const SizedBox(height: 16),
-          // Sidebar menu items
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.symmetric(horizontal: _isSidebarCollapsed ? 6 : 12),
-              children: [
-                _buildSidebarTile(
-                  icon: Icons.dashboard_outlined,
-                  activeIcon: Icons.dashboard_rounded,
-                  label: 'Dashboard',
-                  isSelected: selectedIndex == 0,
-                  onTap: () => navBarController.setSelectedIndex(0),
-                ),
-                _buildLeaveSubmenuTile(navBarController, selectedIndex),
-                _buildSidebarTile(
-                  icon: Icons.flight_takeoff_outlined,
-                  activeIcon: Icons.flight_takeoff_rounded,
-                  label: 'Tour request',
-                  isSelected: selectedIndex == 2,
-                  onTap: () => navBarController.setSelectedIndex(2),
-                ),
-                if (isReportingOfficer)
-                  _buildSidebarTile(
-                    icon: Icons.people_outline_rounded,
-                    activeIcon: Icons.people_rounded,
-                    label: 'Employee Directory',
-                    isSelected: selectedIndex == 4,
-                    onTap: () => navBarController.setSelectedIndex(4),
-                  ),
-                _buildSidebarTile(
-                  icon: Icons.receipt_long_outlined,
-                  activeIcon: Icons.receipt_long_rounded,
-                  label: 'Payslips',
-                  isSelected: selectedIndex == 5,
-                  onTap: () => navBarController.setSelectedIndex(5),
-                ),
-                _buildSidebarTile(
-                  icon: Icons.celebration_outlined,
-                  activeIcon: Icons.celebration_rounded,
-                  label: 'Holiday Calendar',
-                  isSelected: selectedIndex == 6,
-                  onTap: () => navBarController.setSelectedIndex(6),
-                ),
-                if (isReportingOfficer)
-                  _buildSidebarTile(
-                    icon: Icons.approval_rounded,
-                    activeIcon: Icons.approval_rounded,
-                    label: 'Pending Approvals',
-                    isSelected: selectedIndex == 7,
-                    onTap: () => navBarController.setSelectedIndex(7),
-                  ),
-                _buildSidebarTile(
-                  icon: Icons.person_outline_rounded,
-                  activeIcon: Icons.person_rounded,
-                  label: 'My Profile',
-                  isSelected: selectedIndex == 3,
-                  onTap: () => navBarController.setSelectedIndex(3),
-                ),
-              ],
-            ),
-          ),
-          // Logout Button
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: _isSidebarCollapsed ? 6 : 12),
-            child: ListTile(
-              onTap: () {
-                _showLogoutConfirmation(context);
-              },
-              contentPadding: _isSidebarCollapsed ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 16),
-              title: _isSidebarCollapsed
-                  ? const Center(
-                      child: Icon(
-                        Icons.logout_rounded,
-                        color: Colors.white70,
-                        size: 20,
-                      ),
-                    )
-                  : const Text(
-                      'Logout',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-              leading: _isSidebarCollapsed
-                  ? null
-                  : const Icon(
-                      Icons.logout_rounded,
-                      color: Colors.white70,
-                      size: 20,
-                    ),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              hoverColor: Colors.white10,
-              dense: true,
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Footer
-          if (!_isSidebarCollapsed)
-            Container(
-              padding: const EdgeInsets.all(16),
-              child: const Text(
-                'v2.0.0 · © MOIL Ltd.',
-                style: TextStyle(color: Colors.white30, fontSize: 10),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
+  // ─────────────────────────────────────────────────────────────────
+  // Senior-Friendly Mobile Bottom Navigation
+  // ─────────────────────────────────────────────────────────────────
   Widget _buildBottomNav(BottomNavBarController navBarController, int selectedIndex) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.navBar,
+        color: Colors.white,
         border: const Border(
-          top: BorderSide(color: AppColors.cardBorder, width: 1),
+          top: BorderSide(color: AppColors.cardBorder, width: 1.2),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 10,
+            color: Colors.black.withOpacity(0.06),
+            blurRadius: 16,
             offset: const Offset(0, -4),
           ),
         ],
       ),
-      child: BottomNavigationBar(
-        currentIndex: selectedIndex,
-        onTap: (index) => navBarController.setSelectedIndex(index),
-        backgroundColor: Colors.transparent,
-        selectedItemColor: AppColors.primary,
-        unselectedItemColor: AppColors.textSecondary,
-        type: BottomNavigationBarType.fixed,
-        elevation: 0,
-        selectedLabelStyle: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
+      child: SafeArea(
+        child: SizedBox(
+          height: 68,
+          child: BottomNavigationBar(
+            currentIndex: selectedIndex,
+            onTap: (index) => navBarController.setSelectedIndex(index),
+            backgroundColor: Colors.transparent,
+            selectedItemColor: AppColors.primary,
+            unselectedItemColor: const Color(0xFF64748B),
+            type: BottomNavigationBarType.fixed,
+            elevation: 0,
+            selectedFontSize: 13,
+            unselectedFontSize: 12,
+            selectedLabelStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.2,
+            ),
+            unselectedLabelStyle: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+            items: const [
+              BottomNavigationBarItem(
+                icon: Padding(
+                  padding: EdgeInsets.only(bottom: 3),
+                  child: Icon(Icons.dashboard_outlined, size: 24),
+                ),
+                activeIcon: Padding(
+                  padding: EdgeInsets.only(bottom: 3),
+                  child: Icon(Icons.dashboard_rounded, size: 26),
+                ),
+                label: 'Dashboard',
+              ),
+              BottomNavigationBarItem(
+                icon: Padding(
+                  padding: EdgeInsets.only(bottom: 3),
+                  child: Icon(Icons.event_note_outlined, size: 24),
+                ),
+                activeIcon: Padding(
+                  padding: EdgeInsets.only(bottom: 3),
+                  child: Icon(Icons.event_note_rounded, size: 26),
+                ),
+                label: 'Leave',
+              ),
+              BottomNavigationBarItem(
+                icon: Padding(
+                  padding: EdgeInsets.only(bottom: 3),
+                  child: Icon(Icons.flight_takeoff_outlined, size: 24),
+                ),
+                activeIcon: Padding(
+                  padding: EdgeInsets.only(bottom: 3),
+                  child: Icon(Icons.flight_takeoff_rounded, size: 26),
+                ),
+                label: 'Tour',
+              ),
+              BottomNavigationBarItem(
+                icon: Padding(
+                  padding: EdgeInsets.only(bottom: 3),
+                  child: Icon(Icons.person_outline_rounded, size: 24),
+                ),
+                activeIcon: Padding(
+                  padding: EdgeInsets.only(bottom: 3),
+                  child: Icon(Icons.person_rounded, size: 26),
+                ),
+                label: 'Profile',
+              ),
+            ],
+          ),
         ),
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.dashboard_outlined),
-            activeIcon: Icon(Icons.dashboard_rounded),
-            label: 'Dashboard',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.event_note_outlined),
-            activeIcon: Icon(Icons.event_note_rounded),
-            label: 'Leave',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.flight_takeoff_outlined),
-            activeIcon: Icon(Icons.flight_takeoff_rounded),
-            label: 'Tour',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline_rounded),
-            activeIcon: Icon(Icons.person_rounded),
-            label: 'Profile',
-          ),
-        ],
       ),
-    );
-  }
-}
-
-class _SidebarItem {
-  final IconData icon;
-  final IconData activeIcon;
-  final String label;
-  final int index;
-
-  _SidebarItem({
-    required this.icon,
-    required this.activeIcon,
-    required this.label,
-    required this.index,
-  });
-}
-
-class LeaveStatusPage extends StatelessWidget {
-  const LeaveStatusPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Leave Status',
-        showBack: true,
-      ),
-      body: LeaveStatusScreen(),
-    );
-  }
-}
-
-class LeaveApplyPage extends StatelessWidget {
-  const LeaveApplyPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Leave Apply',
-        showBack: true,
-      ),
-      body: LeaveApplyScreen(),
-    );
-  }
-}
-
-class LeaveEncashmentPage extends StatelessWidget {
-  const LeaveEncashmentPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Leave Encashment',
-        showBack: true,
-      ),
-      body: LeaveEncashmentScreen(),
-    );
-  }
-}
-
-class LeaveCalendarPage extends StatelessWidget {
-  const LeaveCalendarPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Leave Calendar',
-        showBack: true,
-      ),
-      body: LeaveCalendarScreen(),
-    );
-  }
-}
-
-class LeaveQuotaPage extends StatelessWidget {
-  const LeaveQuotaPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomAppBar(
-        title: 'Leave Quota',
-        showBack: true,
-      ),
-      body: LeaveBalanceScreen(),
     );
   }
 }

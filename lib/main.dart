@@ -23,8 +23,6 @@ import 'widgets/no_internet_wrapper.dart';
 // Screens
 import 'modules/auth/screen/login_screen.dart';
 import 'modules/bottom_nav_bar/screen/bottom_nav_bar_screen.dart';
-import 'modules/leave/screen/leave_screen.dart';
-import 'modules/tour/screen/tour_screen.dart';
 import 'modules/payslip/screen/payslip_screen.dart';
 import 'modules/holiday/screen/holiday_screen.dart';
 import 'modules/profile/screen/profile_screen.dart';
@@ -49,6 +47,9 @@ class MyHttpOverrides extends HttpOverrides {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Ensure Google Fonts uses bundled offline asset fonts and never makes runtime HTTP network calls
+  GoogleFonts.config.allowRuntimeFetching = false;
+
   if (!kIsWeb) {
     HttpOverrides.global = MyHttpOverrides();
   }
@@ -98,7 +99,7 @@ class EmployeeManagementApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'MOIL LMS - Leave Management System',
+      title: 'Moil HR System',
       debugShowCheckedModeBanner: false,
       scrollBehavior: CustomScrollBehavior(),
       theme: _buildTheme(),
@@ -123,6 +124,7 @@ class EmployeeManagementApp extends StatelessWidget {
   ThemeData _buildTheme() {
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Inter',
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
         brightness: Brightness.light,
@@ -130,7 +132,7 @@ class EmployeeManagementApp extends StatelessWidget {
       scaffoldBackgroundColor: AppColors.background,
       textTheme: GoogleFonts.interTextTheme(ThemeData.light().textTheme),
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.primary,
+        backgroundColor: const Color(0xFF0F1538),
         elevation: 0,
         centerTitle: false,
         iconTheme: const IconThemeData(color: Colors.white),
@@ -155,22 +157,22 @@ class EmployeeManagementApp extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AppColors.primary, width: 2),
         ),
-        labelStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-        hintStyle: const TextStyle(color: AppColors.textHint, fontSize: 13),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        labelStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 14.5, fontWeight: FontWeight.w500),
+        hintStyle: const TextStyle(color: AppColors.textHint, fontSize: 14),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 15),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
           textStyle: GoogleFonts.inter(
-            fontWeight: FontWeight.w600,
-            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
           ),
         ),
       ),
@@ -180,6 +182,49 @@ class EmployeeManagementApp extends StatelessWidget {
         unselectedItemColor: AppColors.textSecondary,
         type: BottomNavigationBarType.fixed,
         elevation: 0,
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: Colors.white,
+        headerBackgroundColor: AppColors.primary,
+        headerForegroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        dividerColor: AppColors.cardBorder,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        headerHeadlineStyle: GoogleFonts.inter(
+          fontSize: 22,
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+        ),
+        headerHelpStyle: GoogleFonts.inter(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: Colors.white.withValues(alpha: 0.8),
+        ),
+        weekdayStyle: GoogleFonts.inter(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: const Color(0xFF64748B),
+        ),
+        dayStyle: GoogleFonts.inter(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+        dayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return AppColors.primary;
+          return null;
+        }),
+        dayForegroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.white;
+          return AppColors.textPrimary;
+        }),
+        todayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return AppColors.primary;
+          return AppColors.primary.withValues(alpha: 0.1);
+        }),
+        todayForegroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.white;
+          return AppColors.primary;
+        }),
       ),
     );
   }

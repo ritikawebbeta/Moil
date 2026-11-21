@@ -10,6 +10,12 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../../../utils/app_colors.dart';
+import '../../../utils/app_date_utils.dart';
+import '../../../widgets/app_date_picker.dart';
+import '../../../utils/app_config.dart';
+import '../../../utils/api_client.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 import '../../auth/controller/auth_controller.dart';
 import '../../bottom_nav_bar/controller/bottom_nav_bar_controller.dart';
 import '../../profile/controller/profile_controller.dart';
@@ -17,6 +23,74 @@ import '../../../model/user_model.dart';
 import '../controller/tour_controller.dart';
 import '../../../model/tour_model.dart';
 import '../../../widgets/app_widgets.dart';
+
+String _formatTourWorkflowStatus(TourModel tour) {
+  final raw = tour.status.trim();
+  final lower = raw.toLowerCase();
+  final wf = (tour.approvalStatus ?? '').toLowerCase();
+  String l1Name = tour.reportingOfficerName ?? '';
+  String l2Name = tour.reportingOfficer1Name ?? '';
+  if (l1Name.isEmpty || l1Name == '0' || l1Name == 'N/A') {
+    final cleanTourEmpNo = tour.employeeId.trim().replaceAll(RegExp('^0+'), '');
+    final empMap = ProfileController.rawEmployees.firstWhere(
+      (e) => (e['empNo'] ?? e['id'] ?? '').toString().trim().replaceAll(RegExp('^0+'), '') == cleanTourEmpNo,
+      orElse: () => <String, dynamic>{},
+    );
+    l1Name = empMap['reportingOfficerName']?.toString() ?? empMap['reporting_officer_name']?.toString() ?? '';
+    if (l1Name.isEmpty || l1Name == 'N/A') {
+      final roId = (tour.reportingOfficer ?? empMap['reportingOfficer']?.toString() ?? empMap['reporting_officer']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
+      if (roId.isNotEmpty) {
+        final roMap = ProfileController.rawEmployees.firstWhere(
+          (e) => (e['empNo'] ?? e['id'] ?? '').toString().trim().replaceAll(RegExp('^0+'), '') == roId,
+          orElse: () => <String, dynamic>{},
+        );
+        l1Name = (roMap['name']?.toString() ?? '').isNotEmpty ? roMap['name'].toString() : (roId.isNotEmpty ? roId : 'Reporting Officer');
+      } else {
+        l1Name = 'Reporting Officer';
+      }
+    }
+  }
+  if (l2Name.isEmpty || l2Name == '0' || l2Name == 'N/A') {
+    final cleanTourEmpNo = tour.employeeId.trim().replaceAll(RegExp('^0+'), '');
+    final empMap = ProfileController.rawEmployees.firstWhere(
+      (e) => (e['empNo'] ?? e['id'] ?? '').toString().trim().replaceAll(RegExp('^0+'), '') == cleanTourEmpNo,
+      orElse: () => <String, dynamic>{},
+    );
+    l2Name = empMap['reportingOfficer1Name']?.toString() ?? empMap['reporting_officer_1_name']?.toString() ?? '';
+    if (l2Name.isEmpty || l2Name == 'N/A') {
+      final ro1Id = (tour.reportingOfficer1 ?? empMap['reportingOfficer1']?.toString() ?? empMap['reporting_officer_1']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
+      if (ro1Id.isNotEmpty) {
+        final ro1Map = ProfileController.rawEmployees.firstWhere(
+          (e) => (e['empNo'] ?? e['id'] ?? '').toString().trim().replaceAll(RegExp('^0+'), '') == ro1Id,
+          orElse: () => <String, dynamic>{},
+        );
+        l2Name = (ro1Map['name']?.toString() ?? '').isNotEmpty ? ro1Map['name'].toString() : (ro1Id.isNotEmpty ? ro1Id : '');
+      } else {
+        l2Name = '';
+      }
+    }
+  }
+  final hasL2 = l2Name.isNotEmpty && l2Name != '-' && l2Name != 'N/A' && l2Name != l1Name;
+  if (lower == 'draft') return 'Draft';
+  if (lower == 'withdrawn') return 'Withdrawn';
+  if (lower == 'approved' || wf.startsWith('approved —') || wf.startsWith('approved -') || wf == 'approved') {
+    return 'Approved';
+  }
+  if (lower == 'rejected' || wf.startsWith('rejected')) {
+    final approver = (tour.approverName ?? '').trim().toLowerCase();
+    final l2Lower = l2Name.toLowerCase().trim();
+    final isL2Approver = hasL2 && approver.isNotEmpty && l2Lower.isNotEmpty && (l2Lower == approver || l2Lower.contains(approver) || approver.contains(l2Lower));
+    final isL2Stage = wf.contains('l2') || raw == 'rejected_l2';
+    if (isL2Approver || isL2Stage) {
+      return 'Reject L2';
+    }
+    return 'Reject L1';
+  }
+  if (hasL2 && (lower.contains('pending l2') || lower == 'sent_l2' || lower == 'l1_approved' || wf.contains('pending from l2') || wf.contains('pending l2') || wf.contains('approved by l1'))) {
+    return 'In Process L2';
+  }
+  return 'In Process L1';
+}
 
 class TourScreen extends StatefulWidget {
   const TourScreen({super.key});
@@ -33,6 +107,16 @@ class _TourScreenState extends State<TourScreen>
 
   bool? _lastIsReportingOfficer;
 
+  bool _getIsReportingOfficer(UserModel? user) {
+    if (user == null) return false;
+    final loggedInEmpNo = user.employeeId.trim().replaceAll(RegExp('^0+'), '');
+    return ProfileController.rawEmployees.any((emp) {
+      final ro = (emp['reportingOfficer']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
+      final ro1 = (emp['reportingOfficer1']?.toString() ?? '').trim().replaceAll(RegExp('^0+'), '');
+      return ro == loggedInEmpNo || ro1 == loggedInEmpNo;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -42,7 +126,11 @@ class _TourScreenState extends State<TourScreen>
       if (user != null) {
         final tourCtrl = context.read<TourController>();
         tourCtrl.fetchTours(user.employeeId);
-        tourCtrl.fetchTeamCalendar();
+        final profileCtrl = context.read<ProfileController>();
+        final isRep = profileCtrl.employees.isNotEmpty || _getIsReportingOfficer(user);
+        if (isRep) {
+          tourCtrl.fetchTeamCalendar();
+        }
       }
     });
   }
@@ -50,7 +138,9 @@ class _TourScreenState extends State<TourScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isRep = Provider.of<ProfileController>(context).employees.isNotEmpty;
+    final authUser = Provider.of<AuthController>(context, listen: false).user;
+    final profileCtrl = Provider.of<ProfileController>(context);
+    final isRep = profileCtrl.employees.isNotEmpty || _getIsReportingOfficer(authUser);
     if (_lastIsReportingOfficer == null || _lastIsReportingOfficer != isRep) {
       if (_lastIsReportingOfficer != null) {
         _tabController.dispose();
@@ -128,7 +218,8 @@ class _TourScreenState extends State<TourScreen>
 
     final user = context.watch<AuthController>().user;
     final tourController = context.watch<TourController>();
-    final isReportingOfficer = context.watch<ProfileController>().employees.isNotEmpty;
+    final profileCtrl = context.watch<ProfileController>();
+    final isReportingOfficer = profileCtrl.employees.isNotEmpty || _getIsReportingOfficer(user);
 
     return PopScope(
       canPop: false,
@@ -174,40 +265,114 @@ class _TourScreenState extends State<TourScreen>
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Subheader: My Trips and Expenses
+          // Executive Subheader Banner
           Container(
-            color: AppColors.backgroundSecondary,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Text(
-              'My Trips and Expenses (${user?.name ?? 'Employee'}, ${user?.employeeId ?? '00000000'})',
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1),
               ),
             ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.flight_takeoff_rounded, size: 16, color: AppColors.primary),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${user?.name ?? 'Employee'} (${user?.employeeId ?? '00000000'})',
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // ElevatedButton.icon(
+                //   onPressed: () => _startApply(),
+                //   icon: const Icon(Icons.add_rounded, size: 16, color: Colors.white),
+                //   label: const Text(
+                //     'New Request',
+                //     style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                //   ),
+                //   style: ElevatedButton.styleFrom(
+                //     backgroundColor: AppColors.primary,
+                //     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                //     minimumSize: Size.zero,
+                //     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                //     shape: RoundedRectangleBorder(
+                //       borderRadius: BorderRadius.circular(8),
+                //     ),
+                //   ),
+                // ),
+              ],
+            ),
           ),
-          // SAP Stepper-style Tabs
+          // Modern TabBar
           Container(
-            color: AppColors.backgroundSecondary,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: const Border(
+                bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
             child: TabBar(
               controller: _tabController,
               isScrollable: true,
               tabAlignment: TabAlignment.start,
-              indicatorColor: AppColors.primary,
-              labelColor: AppColors.primary,
-              unselectedLabelColor: AppColors.textSecondary,
-              labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              indicator: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF0F1538), Color(0xFF1B2261)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F1538).withValues(alpha: 0.25),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
               indicatorSize: TabBarIndicatorSize.tab,
-              dividerColor: AppColors.cardBorder,
+              indicatorPadding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+              labelColor: Colors.white,
+              unselectedLabelColor: const Color(0xFF64748B),
+              labelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              unselectedLabelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+              dividerColor: Colors.transparent,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               tabs: [
-                Tab(text: 'All My Trips (${tourController.tours.length})'),
-                Tab(text: 'All My Travel Requests (${tourController.tours.length})'),
-                const Tab(text: 'All My Travel Plans (0)'),
-                const Tab(text: 'All My Expense Reports (0)'),
-                const Tab(text: 'Pending Exp. Reports (0)'),
-                const Tab(text: 'Credit Card Imports (0)'),
-                if (isReportingOfficer) const Tab(text: 'Team Calendar'),
+                Tab(height: 38, text: 'All Trips (${tourController.tours.length})'),
+                Tab(height: 38, text: 'Travel Requests (${tourController.tours.length})'),
+                const Tab(height: 38, text: 'Travel Plans (0)'),
+                const Tab(height: 38, text: 'Expense Reports (0)'),
+                const Tab(height: 38, text: 'Pending Exp. (0)'),
+                const Tab(height: 38, text: 'Credit Card (0)'),
+                if (isReportingOfficer) const Tab(height: 38, text: 'Team Calendar'),
               ],
             ),
           ),
@@ -386,9 +551,9 @@ class _AllMyTripsTab extends StatelessWidget {
           // Scrollable SAP spreadsheet Table
           LayoutBuilder(
             builder: (context, constraints) {
-              final totalWidth = constraints.maxWidth > 950 ? constraints.maxWidth : 950.0;
-              final dynamicSpacing = (totalWidth - 700) / 7;
-              final columnSpacing = dynamicSpacing > 24.0 ? dynamicSpacing : 24.0;
+              final totalWidth = constraints.maxWidth > 1050 ? constraints.maxWidth : 1050.0;
+              final dynamicSpacing = (totalWidth - 850) / 8;
+              final columnSpacing = dynamicSpacing > 20.0 ? dynamicSpacing : 20.0;
 
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -404,6 +569,7 @@ class _AllMyTripsTab extends StatelessWidget {
                         horizontalMargin: 16,
                         columnSpacing: columnSpacing,
                         columns: const [
+                          DataColumn(label: Text('Status', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.textPrimary))),
                           DataColumn(label: Text('Start Date', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.textPrimary))),
                           DataColumn(label: Text('End Date', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.textPrimary))),
                           DataColumn(label: Text('Destination', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.textPrimary))),
@@ -415,17 +581,31 @@ class _AllMyTripsTab extends StatelessWidget {
                         rows: tours.map((tour) {
                           return DataRow(
                             cells: [
+                              DataCell(StatusBadge(status: _formatTourWorkflowStatus(tour))),
                               DataCell(Text(DateFormat('dd-MM-yyyy').format(tour.startDate), style: const TextStyle(fontSize: 11))),
                               DataCell(Text(DateFormat('dd-MM-yyyy').format(tour.endDate), style: const TextStyle(fontSize: 11))),
                               DataCell(Text(tour.destination, style: const TextStyle(fontSize: 11))),
                               DataCell(Text(tour.travelPurpose, style: const TextStyle(fontSize: 11))),
-                              DataCell(Text(tour.appliedOn != null ? DateFormat('dd-MM-yyyy').format(tour.appliedOn!) : '-', style: const TextStyle(fontSize: 11))),
-                              DataCell(Text(tour.approvedOn != null ? DateFormat('dd-MM-yyyy').format(tour.approvedOn!) : '-', style: const TextStyle(fontSize: 11))),
+                              DataCell(Text(tour.appliedOn != null ? DateFormat('dd-MM-yyyy').format(tour.appliedOn!.toLocal()) : '-', style: const TextStyle(fontSize: 11))),
+                              DataCell(Text(tour.approvedOn != null ? DateFormat('dd-MM-yyyy').format(tour.approvedOn!.toLocal()) : '-', style: const TextStyle(fontSize: 11))),
                               DataCell(
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const SizedBox(width: 6),
+                                    if (tour.status.toLowerCase().contains('draft') || tour.status.toLowerCase().contains('pending')) ...[
+                                      GestureDetector(
+                                        onTap: () => onEditRequest(tour),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(4),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.primary.withOpacity(0.08),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: const Icon(Icons.edit_outlined, size: 14, color: AppColors.primary),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
                                     GestureDetector(
                                       onTap: () {
                                         showDialog(
@@ -518,7 +698,8 @@ class _TourCalendarTabState extends State<_TourCalendarTab>
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
     final user = auth.user;
-    final isReportingOfficer = context.watch<ProfileController>().employees.isNotEmpty;
+    final profileCtrl = context.watch<ProfileController>();
+    final isReportingOfficer = profileCtrl.employees.isNotEmpty || _getIsReportingOfficer(user);
 
     if (!isReportingOfficer) {
       return _buildPersonalCalendar();
@@ -653,12 +834,12 @@ class _TourCalendarTabState extends State<_TourCalendarTab>
                             Row(
                               children: [
                                 Text(
-                                  'Applied: ${t.appliedOn != null ? DateFormat('dd-MM-yyyy').format(t.appliedOn!) : 'N/A'}',
+                                  'Applied: ${t.appliedOn != null ? DateFormat('dd-MM-yyyy').format(t.appliedOn!.toLocal()) : 'N/A'}',
                                   style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
                                 ),
                                 const SizedBox(width: 12),
                                 Text(
-                                  'Approved: ${t.approvedOn != null ? DateFormat('dd-MM-yyyy').format(t.approvedOn!) : 'N/A'}',
+                                  'Approved: ${t.approvedOn != null ? DateFormat('dd-MM-yyyy').format(t.approvedOn!.toLocal()) : 'N/A'}',
                                   style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
                                 ),
                               ],
@@ -666,7 +847,7 @@ class _TourCalendarTabState extends State<_TourCalendarTab>
                           ],
                         ),
                       ),
-                      StatusBadge(status: t.status),
+                      StatusBadge(status: _formatTourWorkflowStatus(t)),
                     ],
                   ),
                 ),
@@ -738,7 +919,7 @@ class _TourCalendarTabState extends State<_TourCalendarTab>
 
   Widget _buildTeamCalendarControls() {
     final currentYear = DateTime.now().year;
-    final yearOptions = List.generate(currentYear - 2022 + 1, (i) => (2022 + i).toString());
+    final yearOptions = AppDateUtils.getDynamicYearStrings(preserveYear: _tempYear.toString());
     final weekOptions = _getWeekOptions(_tempYear, _tempMonth);
     final safeWeekIndex = (_tempWeek - 1).clamp(0, weekOptions.length - 1);
     final currentWeekStr = weekOptions[safeWeekIndex];
@@ -799,7 +980,7 @@ class _TourCalendarTabState extends State<_TourCalendarTab>
                   color: AppColors.primary,
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: const Text('Apply', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                child: const Text('Display', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
               ),
             ),
           ],
@@ -1292,7 +1473,7 @@ class _TourListItem extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    StatusBadge(status: tour.status),
+                    StatusBadge(status: _formatTourWorkflowStatus(tour)),
                     const SizedBox(height: 6),
                     Row(
                       children: [
@@ -1322,38 +1503,39 @@ class _TourListItem extends StatelessWidget {
     );
   }
 
-  void _showDeleteDialog(BuildContext context) {
-    showDialog(
+  void _showDeleteDialog(BuildContext context) async {
+    final confirmed = await AppPopupDialog.showConfirm(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Tour Request'),
-        content: Text(
-          tour.status == 'Draft'
-              ? 'Are you sure you want to delete this draft request?'
-              : 'Are you sure you want to delete this tour request?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final success = await context.read<TourController>().deleteTour(tour.id);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(success ? 'Request deleted successfully.' : 'Failed to delete request.'),
-                  backgroundColor: success ? AppColors.success : AppColors.error,
-                  behavior: SnackBarBehavior.floating,
-                ));
-              }
-            },
-            child: const Text('Delete', style: TextStyle(color: AppColors.error)),
-          ),
-        ],
-      ),
+      title: 'Delete Tour Request',
+      message: tour.status == 'Draft'
+          ? 'Are you sure you want to delete this draft tour request?'
+          : 'Are you sure you want to delete this tour request? This action cannot be undone.',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      isDestructive: true,
+      icon: Icons.delete_outline_rounded,
     );
+
+    if (confirmed == true && context.mounted) {
+      final success = await context.read<TourController>().deleteTour(tour.id);
+      if (context.mounted) {
+        if (success) {
+          AppPopupDialog.showSuccess(
+            context: context,
+            title: 'Request Deleted',
+            message: 'Tour request has been deleted successfully.',
+            buttonText: 'Done',
+          );
+        } else {
+          AppPopupDialog.showError(
+            context: context,
+            title: 'Deletion Failed',
+            message: 'Failed to delete tour request. Please try again.',
+            buttonText: 'OK',
+          );
+        }
+      }
+    }
   }
 }
 
@@ -1527,7 +1709,7 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
   }
 
   Future<void> _pickStartDate(BuildContext context) async {
-    final picked = await showDatePicker(
+    final picked = await AppDatePicker.show(
       context: context,
       initialDate: _startDate,
       firstDate: DateTime.now().subtract(const Duration(days: 365)),
@@ -1556,7 +1738,7 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
   }
 
   Future<void> _pickEndDate(BuildContext context) async {
-    final picked = await showDatePicker(
+    final picked = await AppDatePicker.show(
       context: context,
       initialDate: _endDate,
       firstDate: _startDate,
@@ -1888,43 +2070,54 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
-          _buildSapButton(
-            label: '◀ Previous Step',
-            isEnabled: _currentStep > 1 && _currentStep < 3,
-            onPressed: () {
-              setState(() {
-                _currentStep--;
-              });
-            },
-          ),
-          const SizedBox(width: 8),
-          if (_currentStep == 1)
+          if (_currentStep > 1 && _currentStep < 3) ...[
             _buildSapButton(
-              label: 'Review ▷',
+              label: '◀ Previous Step',
               isEnabled: true,
-              isPrimary: true,
               onPressed: () {
-                if (_formKey.currentState!.validate()) {
-                  setState(() {
-                    _currentStep = 2;
-                  });
-                }
+                setState(() {
+                  _currentStep--;
+                });
               },
-            )
-          else if (_currentStep == 2)
-            _buildSapButton(
-              label: 'Send ▷',
-              isEnabled: true,
-              isPrimary: true,
-              onPressed: _submitForm,
             ),
-          const SizedBox(width: 8),
-          if (_currentStep < 3)
+            const SizedBox(width: 8),
+          ],
+          if (_currentStep < 3) ...[
             _buildSapButton(
-              label: 'Save Draft',
+              label: 'Save and Draft',
               isEnabled: true,
               onPressed: _saveDraft,
             ),
+            const SizedBox(width: 8),
+            _buildSapButton(
+              label: 'Save and Send',
+              isEnabled: true,
+              isPrimary: true,
+              onPressed: () {
+                if (_currentStep == 1) {
+                  if (_formKey.currentState!.validate()) {
+                    _submitForm();
+                  }
+                } else {
+                  _submitForm();
+                }
+              },
+            ),
+            if (_currentStep == 1) ...[
+              const SizedBox(width: 8),
+              _buildSapButton(
+                label: 'Review ▷',
+                isEnabled: true,
+                onPressed: () {
+                  if (_formKey.currentState!.validate()) {
+                    setState(() {
+                      _currentStep = 2;
+                    });
+                  }
+                },
+              ),
+            ],
+          ],
         ],
       ),
     );
@@ -2023,7 +2216,7 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isMobile = constraints.maxWidth < 450;
+        final isMobile = constraints.maxWidth < 600;
         
         final labelWidget = Row(
           mainAxisAlignment: isMobile ? MainAxisAlignment.start : MainAxisAlignment.end,
@@ -2065,30 +2258,33 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 16),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
                 width: 140,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    if (isRequired)
-                      const Text(
-                        '* ',
-                        style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                    Flexible(
-                      child: Text(
-                        label,
-                        style: const TextStyle(
-                          color: Colors.black87,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (isRequired)
+                        const Text(
+                          '* ',
+                          style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 13),
                         ),
-                        textAlign: TextAlign.end,
+                      Flexible(
+                        child: Text(
+                          label,
+                          style: const TextStyle(
+                            color: Colors.black87,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          textAlign: TextAlign.end,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -2261,6 +2457,7 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
         _buildFormRow(
           label: 'Country / Region:',
           field: Container(
+            height: 40,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -2271,13 +2468,14 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
               child: DropdownButton<String>(
                 value: _countryRegion,
                 isExpanded: true,
+                menuMaxHeight: 280,
                 dropdownColor: Colors.white,
                 style: const TextStyle(fontSize: 12, color: Colors.black87),
                 items: const [
-                  DropdownMenuItem(value: 'India', child: Text('India')),
-                  DropdownMenuItem(value: 'United States', child: Text('United States')),
-                  DropdownMenuItem(value: 'Singapore', child: Text('Singapore')),
-                  DropdownMenuItem(value: 'United Kingdom', child: Text('United Kingdom')),
+                  DropdownMenuItem(value: 'India', child: Text('India', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: 'United States', child: Text('United States', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: 'Singapore', child: Text('Singapore', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: 'United Kingdom', child: Text('United Kingdom', overflow: TextOverflow.ellipsis)),
                 ],
                 onChanged: (val) {
                   if (val != null) {
@@ -2328,6 +2526,7 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
         _buildFormRow(
           label: 'Activity (Planning):',
           field: Container(
+            height: 40,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -2338,11 +2537,12 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
               child: DropdownButton<String>(
                 value: _activity,
                 isExpanded: true,
+                menuMaxHeight: 280,
                 dropdownColor: Colors.white,
                 style: const TextStyle(fontSize: 12, color: Colors.black87),
                 items: const [
-                  DropdownMenuItem(value: 'Official Tour', child: Text('Official Tour')),
-                  DropdownMenuItem(value: 'Training', child: Text('Training')),
+                  DropdownMenuItem(value: 'Official Tour', child: Text('Official Tour', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: 'Training', child: Text('Training', overflow: TextOverflow.ellipsis)),
                 ],
                 onChanged: (val) {
                   if (val != null) {
@@ -2685,19 +2885,11 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
     final hasRo1 = ro1 != null && ro1.isNotEmpty && ro1 != '0' && ro1 != 'N/A';
 
     if (!hasRo && !hasRo1) {
-      showDialog(
+      AppPopupDialog.showError(
         context: context,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          title: const Text('Missing Reporting Officers', style: TextStyle(color: AppColors.error, fontSize: 16, fontWeight: FontWeight.bold)),
-          content: const Text('Please connect to HR office.', style: TextStyle(fontSize: 13)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
+        title: 'Missing Reporting Officer',
+        message: 'No active Reporting Officer is configured for your account. Please connect with the Head Office HR Department to configure your reporting authority before applying for tour.',
+        buttonText: 'OK',
       );
       return;
     }
@@ -2852,7 +3044,6 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
               child: SingleChildScrollView(
                 child: Column(
                   children: [
-                    _buildActionButtonRow(),
                     if (_currentStep == 1)
                       _buildFormStep()
                     else if (_currentStep == 2)
@@ -3104,12 +3295,12 @@ class _TourCalendarDialogState extends State<_TourCalendarDialog> {
                                           Row(
                                             children: [
                                               Text(
-                                                'Applied: ${e.appliedOn != null ? DateFormat('dd-MM-yyyy').format(e.appliedOn!) : 'N/A'}',
+                                                'Applied: ${e.appliedOn != null ? DateFormat('dd-MM-yyyy').format(e.appliedOn!.toLocal()) : 'N/A'}',
                                                 style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
                                               ),
                                               const SizedBox(width: 12),
                                               Text(
-                                                'Approved: ${e.approvedOn != null ? DateFormat('dd-MM-yyyy').format(e.approvedOn!) : 'N/A'}',
+                                                'Approved: ${e.approvedOn != null ? DateFormat('dd-MM-yyyy').format(e.approvedOn!.toLocal()) : 'N/A'}',
                                                 style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
                                               ),
                                             ],
@@ -3118,7 +3309,7 @@ class _TourCalendarDialogState extends State<_TourCalendarDialog> {
                                       ),
                                     ),
                                     const SizedBox(width: 8),
-                                    StatusBadge(status: e.status),
+                                    StatusBadge(status: _formatTourWorkflowStatus(e)),
                                   ],
                                 ),
                               )),
@@ -3157,14 +3348,44 @@ class _TravelRequisitionDialog extends StatefulWidget {
     final doc = pw.Document();
 
     final cleanTourEmpNo = tour.employeeId.trim().replaceAll(RegExp('^0+'), '');
+    final cleanSearchEmpNo = cleanTourEmpNo.isNotEmpty ? cleanTourEmpNo : employeeId.trim().replaceAll(RegExp('^0+'), '');
 
-    final empMap = ProfileController.rawEmployees.firstWhere(
+    Map<String, dynamic> empMap = ProfileController.rawEmployees.firstWhere(
       (e) {
         final eNo = (e['empNo'] ?? e['id'] ?? '').toString().trim().replaceAll(RegExp('^0+'), '');
-        return eNo == cleanTourEmpNo;
+        return eNo == cleanSearchEmpNo;
       },
       orElse: () => <String, dynamic>{},
     );
+
+    // Authoritative Basic Pay resolution from memory and API
+    String resolvedBasicPay = (empMap['basicSalary'] ?? empMap['basicPay'] ?? empMap['basic'] ?? empMap['basic_salary'] ?? empMap['basic_pay'])?.toString() ?? '';
+    if (resolvedBasicPay.isEmpty || resolvedBasicPay == 'N/A' || resolvedBasicPay == '0.00' || resolvedBasicPay == '0') {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final userJsonStr = prefs.getString('auth_user');
+        String? token;
+        if (userJsonStr != null) {
+          token = jsonDecode(userJsonStr)['token'];
+        }
+        final resp = await ApiClient.get(
+          Uri.parse('${AppConfig.baseUrl}/api/profile?employee_id=$cleanSearchEmpNo'),
+          headers: {if (token != null) 'Authorization': 'Bearer $token'},
+        );
+        if (resp.statusCode == 200) {
+          final data = jsonDecode(resp.body);
+          if (data is Map<String, dynamic>) {
+            final fetchedBasic = (data['basicSalary'] ?? data['basicPay'] ?? data['basic'] ?? data['basic_salary'] ?? data['basic_pay'])?.toString() ?? '';
+            if (fetchedBasic.isNotEmpty && fetchedBasic != '0.00') {
+              resolvedBasicPay = fetchedBasic;
+            }
+            if (empMap.isEmpty) {
+              empMap = data;
+            }
+          }
+        }
+      } catch (_) {}
+    }
 
     final actualName = (empMap['name']?.toString() ?? '').isNotEmpty
         ? empMap['name'].toString()
@@ -3172,7 +3393,7 @@ class _TravelRequisitionDialog extends StatefulWidget {
     final actualEmpNo = cleanTourEmpNo.isNotEmpty ? cleanTourEmpNo : employeeId;
     final actualEmpGroup = empMap['group']?.toString() ?? empMap['empGroup']?.toString() ?? empMap['position']?.toString() ?? 'Executive';
     final actualDept = empMap['department']?.toString() ?? 'System';
-    final actualBasicPay = empMap['basicSalary']?.toString() ?? empMap['basic_salary']?.toString() ?? empMap['basicPay']?.toString() ?? 'N/A';
+    final actualBasicPay = (resolvedBasicPay.isNotEmpty && resolvedBasicPay != '0.00' && resolvedBasicPay != '0') ? resolvedBasicPay : 'N/A';
 
     String reportingOfficerName = (tour.reportingOfficerName ?? '').isNotEmpty
         ? tour.reportingOfficerName!
@@ -3301,8 +3522,8 @@ class _TravelRequisitionDialog extends StatefulWidget {
                 _buildPdfRow('Reporting Officer', reportingOfficerName),
                 _buildPdfRow('Reporting Officer 1', reportingOfficer1Name),
                 _buildPdfSectionHeader('Request Status'),
-                _buildPdfRow('Status', tour.status),
-                _buildPdfRow('Date of Approval', tour.status == 'Approved' ? '07.03.2026' : 'N/A'),
+                _buildPdfRow('Status', _formatTourWorkflowStatus(tour)),
+                _buildPdfRow('Date of Approval', tour.approvedOn != null ? DateFormat('dd.MM.yyyy').format(tour.approvedOn!.toLocal()) : 'N/A'),
               ],
             ),
           );
