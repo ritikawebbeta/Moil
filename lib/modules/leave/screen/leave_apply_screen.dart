@@ -364,6 +364,7 @@ class _LeaveApplyScreenState extends State<LeaveApplyScreen> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Start Date
                 _buildFormRow(
@@ -392,47 +393,52 @@ class _LeaveApplyScreenState extends State<LeaveApplyScreen> {
                 // Leave Duration (Half-Day available only for single-day Casual Leave)
                 _buildFormRow(
                   label: 'Leave Duration',
-                  child: showHalfDayOption
-                      ? Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: _durations.map((d) {
-                            final isSelected = d == _duration;
-                            return GestureDetector(
-                              onTap: () => setState(() => _duration = d),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: isSelected ? AppColors.primary : AppColors.inputBg,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: isSelected ? AppColors.primary : AppColors.inputBorder,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: showHalfDayOption
+                        ? Wrap(
+                            alignment: WrapAlignment.start,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: _durations.map((d) {
+                              final isSelected = d == _duration;
+                              return GestureDetector(
+                                onTap: () => setState(() => _duration = d),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: isSelected ? AppColors.primary : AppColors.inputBg,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: isSelected ? AppColors.primary : AppColors.inputBorder,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    d,
+                                    style: TextStyle(
+                                      color: isSelected ? Colors.white : AppColors.textSecondary,
+                                      fontSize: 12,
+                                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                                    ),
                                   ),
                                 ),
-                                child: Text(
-                                  d,
-                                  style: TextStyle(
-                                    color: isSelected ? Colors.white : AppColors.textSecondary,
-                                    fontSize: 12,
-                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                                  ),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        )
-                      : Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: AppColors.inputBg,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.inputBorder),
+                              );
+                            }).toList(),
+                          )
+                        : Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            decoration: BoxDecoration(
+                              color: AppColors.inputBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.cardBorder),
+                            ),
+                            child: const Text(
+                              'Full-Day',
+                              style: TextStyle(color: AppColors.textPrimary, fontSize: 13.5, fontWeight: FontWeight.w500),
+                            ),
                           ),
-                          child: const Text(
-                            'Full-Day',
-                            style: TextStyle(color: AppColors.textPrimary, fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
-                        ),
+                  ),
                 ),
                 // Time selection (shown AFTER Leave Duration column for Half-Day Casual Leave only on single date)
                 if (showHalfDayOption && _duration == 'Half-Day') ...[
@@ -778,10 +784,11 @@ class _LeaveApplyScreenState extends State<LeaveApplyScreen> {
                   const SizedBox(height: 6),
                   _buildOverviewRow('Processing Officer (L2)', _processor1),
                 ],
-                if (_noteController.text.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  _buildOverviewRow('Reason / Note', _noteController.text),
-                ],
+                const SizedBox(height: 6),
+                _buildOverviewRow(
+                  'Reason / Note',
+                  _noteController.text.trim().isNotEmpty ? _noteController.text.trim() : 'N/A',
+                ),
               ],
             ),
           ),
@@ -980,10 +987,13 @@ class _LeaveApplyScreenState extends State<LeaveApplyScreen> {
       note: _noteController.text.isNotEmpty ? _noteController.text : null,
     );
 
+    final emp = context.read<ProfileController>().employee;
+    final empName = emp?.name ?? 'Mr. Employee';
+    final empMobile = emp?.mobileNumber;
+
     final success = await leaveCtrl.applyLeave(request);
 
     if (success) {
-      final empName = context.read<ProfileController>().employee?.name ?? 'Mr. Employee';
       final lType = _selectedLeaveType;
       final sDate = DateFormat('dd.MM.yyyy').format(_startDate);
       final eDate = DateFormat('dd.MM.yyyy').format(_endDate);
@@ -992,6 +1002,7 @@ class _LeaveApplyScreenState extends State<LeaveApplyScreen> {
         leaveType: lType,
         startDate: sDate,
         endDate: eDate,
+        mobileNumber: empMobile,
       );
     }
 

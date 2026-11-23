@@ -482,18 +482,29 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
 
     if (events.isNotEmpty && !isOutside) {
       final leave = events.first;
-      final isHoliday = leave.status.toUpperCase() == 'HOLIDAY';
+      final isPublicHol = leave.status.toUpperCase() == 'PUBLIC HOLIDAY' ||
+          (leave.status.toUpperCase() == 'HOLIDAY' && !leave.leaveType.toUpperCase().contains('OPTIONAL'));
+      final isOptionalHol = leave.status.toUpperCase() == 'OPTIONAL HOLIDAY' ||
+          leave.leaveType.toUpperCase().contains('OPTIONAL');
       final isTour = leave.leaveType.toUpperCase().contains('TOUR') ||
           leave.leaveType.toUpperCase().contains('TRAVEL');
       final isApproved = leave.status.toUpperCase() == 'APPROVED' ||
           leave.status.toUpperCase() == 'POSTED';
 
-      if (isHoliday) {
+      if (isPublicHol) {
+        // Public / National Holiday: Amber / Warm Gold
         cellBg = const Color(0xFFFEF3C7);
         cellBorder = const Color(0xFFF59E0B);
         textColor = const Color(0xFF92400E);
         fontWeight = FontWeight.bold;
         indicatorColor = const Color(0xFFD97706);
+      } else if (isOptionalHol) {
+        // Optional Holiday: Purple / Lavender
+        cellBg = const Color(0xFFF3E8FF);
+        cellBorder = const Color(0xFFA855F7);
+        textColor = const Color(0xFF6B21A8);
+        fontWeight = FontWeight.bold;
+        indicatorColor = const Color(0xFF9333EA);
       } else if (isTour) {
         cellBg = const Color(0xFFE0F2FE);
         cellBorder = const Color(0xFF0284C7);
@@ -643,22 +654,31 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
 
     final dateKey = DateFormat('yyyy-MM-dd').format(day);
     String? holidayName;
+    bool isOptional = false;
     try {
-      holidayName = context.read<HolidayController>().getHolidayName(day);
+      final holCtrl = context.read<HolidayController>();
+      final hol = holCtrl.getHoliday(day);
+      if (hol != null) {
+        holidayName = hol.name;
+        isOptional = holCtrl.isOptionalHoliday(day);
+      }
     } catch (_) {}
-    holidayName ??= _mandatoryHolidays[dateKey];
+    if (holidayName == null && _mandatoryHolidays.containsKey(dateKey)) {
+      holidayName = _mandatoryHolidays[dateKey];
+      isOptional = false;
+    }
 
     if (holidayName != null) {
       list.insert(0, LeaveModel(
         id: 'hol_$dateKey',
         employeeId: 'SYS',
-        leaveType: 'Holiday ($holidayName)',
+        leaveType: isOptional ? 'Optional Holiday ($holidayName)' : 'Public Holiday ($holidayName)',
         startDate: day,
         startTime: '00:00:00',
         endDate: day,
         endTime: '00:00:00',
         duration: '1 Day',
-        status: 'Holiday',
+        status: isOptional ? 'Optional Holiday' : 'Public Holiday',
         reason: holidayName,
         processor: 'System',
         processor1: 'System',
@@ -713,6 +733,13 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
                 textColor: Color(0xFF92400E),
                 label: 'Public Holiday',
                 icon: Icons.celebration_rounded,
+              ),
+              _LegendItem(
+                color: Color(0xFFF3E8FF),
+                borderColor: Color(0xFFA855F7),
+                textColor: Color(0xFF6B21A8),
+                label: 'Optional Holiday',
+                icon: Icons.event_available_rounded,
               ),
               _LegendItem(
                 color: Color(0xFFE0F2FE),
@@ -826,21 +853,28 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
           ),
           const SizedBox(height: 14),
           ...events.map((e) {
-            final isHoliday = e.status.toUpperCase() == 'HOLIDAY';
+            final isPublicHol = e.status.toUpperCase() == 'PUBLIC HOLIDAY' ||
+                (e.status.toUpperCase() == 'HOLIDAY' && !e.leaveType.toUpperCase().contains('OPTIONAL'));
+            final isOptionalHol = e.status.toUpperCase() == 'OPTIONAL HOLIDAY' ||
+                e.leaveType.toUpperCase().contains('OPTIONAL');
             final isTour = e.leaveType.toUpperCase().contains('TOUR') ||
                 e.leaveType.toUpperCase().contains('TRAVEL');
             final isApproved = e.status.toUpperCase() == 'APPROVED' ||
                 e.status.toUpperCase() == 'POSTED';
 
-            final Color accentColor = isHoliday
+            final Color accentColor = isPublicHol
                 ? const Color(0xFFD97706)
-                : (isTour
-                    ? const Color(0xFF0284C7)
-                    : (isApproved ? const Color(0xFF16A34A) : const Color(0xFF2563EB)));
+                : (isOptionalHol
+                    ? const Color(0xFF9333EA)
+                    : (isTour
+                        ? const Color(0xFF0284C7)
+                        : (isApproved ? const Color(0xFF16A34A) : const Color(0xFF2563EB))));
 
-            final IconData icon = isHoliday
+            final IconData icon = isPublicHol
                 ? Icons.celebration_rounded
-                : (isTour ? Icons.flight_takeoff_rounded : Icons.event_note_rounded);
+                : (isOptionalHol
+                    ? Icons.event_available_rounded
+                    : (isTour ? Icons.flight_takeoff_rounded : Icons.event_note_rounded));
 
             return Container(
               margin: const EdgeInsets.only(bottom: 10),
@@ -1224,11 +1258,19 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
     );
   }
 
-  bool _checkIsHoliday(DateTime date, String dateKey) {
+  bool _checkIsPublicHoliday(DateTime date, String dateKey) {
     try {
-      if (context.read<HolidayController>().isPublicClosedHoliday(date)) return true;
+      final ctrl = context.read<HolidayController>();
+      if (ctrl.isMandatoryHoliday(date)) return true;
     } catch (_) {}
     return _mandatoryHolidays.containsKey(dateKey);
+  }
+
+  bool _checkIsOptionalHoliday(DateTime date, String dateKey) {
+    try {
+      return context.read<HolidayController>().isOptionalHoliday(date);
+    } catch (_) {}
+    return false;
   }
 
   String _getHolidayTitle(DateTime date, String dateKey) {
@@ -1261,27 +1303,48 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
             final day = startDay + i;
             final date = DateTime(firstDay.year, firstDay.month, day);
             final dateKey = DateFormat('yyyy-MM-dd').format(date);
-            final isHoliday = _checkIsHoliday(date, dateKey);
+            final isPubHol = _checkIsPublicHoliday(date, dateKey);
+            final isOptHol = !isPubHol && _checkIsOptionalHoliday(date, dateKey);
             final isWeekend = date.weekday == DateTime.sunday;
+
+            Color headerBg = Colors.transparent;
+            Color textCol = isWeekend ? AppColors.error.withOpacity(0.7) : AppColors.textSecondary;
+            Color numCol = isWeekend ? AppColors.error.withOpacity(0.7) : AppColors.textPrimary;
+            String labelCode = DateFormat('E').format(date).substring(0, 3);
+            FontWeight fontW = FontWeight.normal;
+
+            if (isPubHol) {
+              headerBg = const Color(0xFFFEF3C7);
+              textCol = const Color(0xFFD97706);
+              numCol = const Color(0xFF92400E);
+              labelCode = 'PUB';
+              fontW = FontWeight.bold;
+            } else if (isOptHol) {
+              headerBg = const Color(0xFFF3E8FF);
+              textCol = const Color(0xFF9333EA);
+              numCol = const Color(0xFF6B21A8);
+              labelCode = 'OPT';
+              fontW = FontWeight.bold;
+            }
 
             return Container(
               width: colWidth,
               padding: const EdgeInsets.symmetric(vertical: 4),
-              color: isHoliday ? AppColors.warning.withOpacity(0.18) : Colors.transparent,
+              color: headerBg,
               child: Column(
                 children: [
                   Text(
-                    isHoliday ? 'HOL' : DateFormat('E').format(date).substring(0, 3),
+                    labelCode,
                     style: TextStyle(
-                      color: isHoliday ? AppColors.warning : (isWeekend ? AppColors.error.withOpacity(0.7) : AppColors.textSecondary),
+                      color: textCol,
                       fontSize: 8,
-                      fontWeight: isHoliday ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: fontW,
                     ),
                   ),
                   Text(
                     '$day',
                     style: TextStyle(
-                      color: isHoliday ? AppColors.warning : (isWeekend ? AppColors.error.withOpacity(0.7) : AppColors.textPrimary),
+                      color: numCol,
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1321,11 +1384,12 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
                 final day = startDay + i;
                 final date = DateTime(firstDay.year, firstDay.month, day);
                 final dateKey = DateFormat('yyyy-MM-dd').format(date);
-                final isHoliday = _checkIsHoliday(date, dateKey);
+                final isPubHol = _checkIsPublicHoliday(date, dateKey);
+                final isOptHol = !isPubHol && _checkIsOptionalHoliday(date, dateKey);
                 final isWeekend = date.weekday == DateTime.sunday;
                 final leaveInfo = leaveDaysMap[day];
 
-                if (isHoliday) {
+                if (isPubHol) {
                   final holName = _getHolidayTitle(date, dateKey);
                   return Tooltip(
                     message: '$holName (Public Holiday)',
@@ -1334,7 +1398,7 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
                       height: 32,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: AppColors.warning.withOpacity(0.12),
+                        color: const Color(0xFFFEF3C7).withOpacity(0.7),
                         border: Border(
                           left: BorderSide(color: AppColors.cardBorder.withOpacity(0.3), width: 0.5),
                         ),
@@ -1343,13 +1407,44 @@ class _LeaveCalendarScreenState extends State<LeaveCalendarScreen>
                         width: 24,
                         height: 20,
                         decoration: BoxDecoration(
-                          color: AppColors.warning,
+                          color: const Color(0xFFF59E0B),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         alignment: Alignment.center,
                         child: const Text(
-                          'HOL',
-                          style: TextStyle(color: Colors.black87, fontSize: 8, fontWeight: FontWeight.bold),
+                          'PUB',
+                          style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                if (isOptHol) {
+                  final holName = _getHolidayTitle(date, dateKey);
+                  return Tooltip(
+                    message: '$holName (Optional Holiday)',
+                    child: Container(
+                      width: colWidth,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3E8FF).withOpacity(0.7),
+                        border: Border(
+                          left: BorderSide(color: AppColors.cardBorder.withOpacity(0.3), width: 0.5),
+                        ),
+                      ),
+                      child: Container(
+                        width: 24,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFA855F7),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text(
+                          'OPT',
+                          style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
                         ),
                       ),
                     ),

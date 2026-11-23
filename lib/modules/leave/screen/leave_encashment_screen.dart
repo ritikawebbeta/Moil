@@ -298,6 +298,8 @@ class _LeaveEncashmentScreenState extends State<LeaveEncashmentScreen> {
         token = jsonDecode(userJsonStr)['token'];
       }
 
+      final empMobile = context.read<ProfileController>().employee?.mobileNumber;
+
       final response = await ApiClient.post(
         Uri.parse('${AppConfig.baseUrl}/api/leave-encashment'),
         headers: {
@@ -334,6 +336,7 @@ class _LeaveEncashmentScreenState extends State<LeaveEncashmentScreen> {
         SmsDirectService.sendLeaveEncashAppliedSms(
           applicantName: _employeeName,
           days: _daysToEncashCtrl.text,
+          mobileNumber: empMobile,
         );
       } else {
         final decoded = jsonDecode(response.body);

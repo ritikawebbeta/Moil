@@ -79,8 +79,8 @@ class TourModel {
       processor: json['processor']?.toString(),
       status: json['status']?.toString() ?? 'Pending',
       remarks: json['remarks']?.toString(),
-      appliedOn: json['appliedOn'] != null ? _parseDate(json['appliedOn'].toString()) : null,
-      approvedOn: json['approvedOn'] != null ? _parseDate(json['approvedOn'].toString()) : null,
+      appliedOn: _parseNullableDate(json['appliedOn']?.toString()),
+      approvedOn: _parseNullableDate(json['approvedOn']?.toString()),
       countryRegion: json['countryRegion']?.toString() ?? 'India',
       activity: json['activity']?.toString() ?? 'Official Tour',
       advances: (json['advances'] as num?)?.toDouble() ?? 0.0,
@@ -184,7 +184,7 @@ class TourModel {
 }
 
 DateTime _parseDate(String? input) {
-  if (input == null || input.trim().isEmpty) return DateTime.now();
+  if (input == null || input.trim().isEmpty) return DateTime(1970, 1, 1);
   final str = input.trim();
   final parsedIso = DateTime.tryParse(str);
   if (parsedIso != null) return parsedIso.toLocal();
@@ -203,5 +203,28 @@ DateTime _parseDate(String? input) {
       if (y != null && m != null && d != null) return DateTime(y, m, d);
     }
   }
-  return DateTime.now();
+  return DateTime(1970, 1, 1);
+}
+
+DateTime? _parseNullableDate(String? input) {
+  if (input == null || input.trim().isEmpty || input.trim() == 'null' || input.trim() == 'N/A' || input.trim() == '-') return null;
+  final str = input.trim();
+  final parsedIso = DateTime.tryParse(str);
+  if (parsedIso != null) return parsedIso.toLocal();
+
+  final parts = str.split(RegExp(r'[\.\-\/]'));
+  if (parts.length >= 3) {
+    if (parts[0].length == 4) {
+      final y = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      final d = int.tryParse(parts[2]);
+      if (y != null && m != null && d != null) return DateTime(y, m, d);
+    } else if (parts[2].length == 4) {
+      final d = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      final y = int.tryParse(parts[2]);
+      if (y != null && m != null && d != null) return DateTime(y, m, d);
+    }
+  }
+  return null;
 }

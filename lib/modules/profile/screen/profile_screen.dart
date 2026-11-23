@@ -1184,6 +1184,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             );
             if (confirmed == true && context.mounted) {
               authController.logout();
+              context.read<BottomNavBarController>().reset();
               Navigator.pushReplacementNamed(context, '/login');
             }
           },

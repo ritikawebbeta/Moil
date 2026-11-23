@@ -2,6 +2,23 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "Moil (Flutter iPhone 15 Pro)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "B452C62A-6EBE-4B6F-92FB-3A654C1BEB21",
+      "args": [
+        "-d",
+        "B452C62A-6EBE-4B6F-92FB-3A654C1BEB21"
+      ]
+    },
+    {
+      "name": "Moil (Flutter)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart"
+    },
+    {
       "name": "MOIL LMS (Chrome Web Release)",
       "request": "launch",
       "type": "dart",

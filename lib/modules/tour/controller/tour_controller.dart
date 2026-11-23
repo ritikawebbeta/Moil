@@ -16,6 +16,8 @@ class TourController extends ChangeNotifier {
   List<TourModel> _tours = [];
   List<TourModel> _pendingApprovals = [];
   String? _errorMessage;
+  bool _startInApplyMode = false;
+  String? _lastFetchedEmployeeId;
 
   TourStatus get status => _status;
   TourStatus get approvalStatus => _approvalStatus;
@@ -23,6 +25,19 @@ class TourController extends ChangeNotifier {
   List<TourModel> get tours => _tours;
   List<TourModel> get pendingApprovals => _pendingApprovals;
   String? get errorMessage => _errorMessage;
+  bool get startInApplyMode => _startInApplyMode;
+
+  void setStartInApplyMode(bool val) {
+    _startInApplyMode = val;
+  }
+
+  bool consumeStartInApplyMode() {
+    if (_startInApplyMode) {
+      _startInApplyMode = false;
+      return true;
+    }
+    return false;
+  }
 
   Future<String?> _getToken() async {
     try {
@@ -36,7 +51,14 @@ class TourController extends ChangeNotifier {
     return null;
   }
 
-  Future<void> fetchTours(String employeeId) async {
+  Future<void> fetchTours(String employeeId, {bool force = false}) async {
+    if (!force && _status == TourStatus.loading) {
+      return;
+    }
+    if (!force && _status == TourStatus.loaded && _lastFetchedEmployeeId == employeeId && _tours.isNotEmpty) {
+      return;
+    }
+    _lastFetchedEmployeeId = employeeId;
     _status = TourStatus.loading;
     notifyListeners();
 

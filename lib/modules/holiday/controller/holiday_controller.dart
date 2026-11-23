@@ -29,14 +29,40 @@ class HolidayController extends ChangeNotifier {
     return holidayDateStrings.contains(key);
   }
 
-  /// Dynamic lookup of a holiday name on a specific date
-  String? getHolidayName(DateTime date) {
+  /// Dynamic lookup of a full holiday object on a specific date
+  HolidayModel? getHoliday(DateTime date) {
     final key = '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
     for (final h in _holidays) {
       final hKey = '${h.date.year}-${h.date.month.toString().padLeft(2, '0')}-${h.date.day.toString().padLeft(2, '0')}';
-      if (hKey == key) return h.name;
+      if (hKey == key) return h;
     }
     return null;
+  }
+
+  /// Dynamic check whether a date is a Mandatory / Public / National holiday
+  bool isMandatoryHoliday(DateTime date) {
+    final h = getHoliday(date);
+    if (h != null) {
+      final t = h.type.toLowerCase().trim();
+      return h.isNational || t == 'mandatory' || t.contains('national') || t.contains('public');
+    }
+    return false;
+  }
+
+  /// Dynamic check whether a date is an Optional holiday
+  bool isOptionalHoliday(DateTime date) {
+    final h = getHoliday(date);
+    if (h != null) {
+      final t = h.type.toLowerCase().trim();
+      return t.contains('opt') || t.contains('rh') || (!h.isNational && t != 'mandatory');
+    }
+    return false;
+  }
+
+  /// Dynamic lookup of a holiday name on a specific date
+  String? getHolidayName(DateTime date) {
+    final h = getHoliday(date);
+    return h?.name;
   }
 
   List<HolidayModel> get filteredHolidays {

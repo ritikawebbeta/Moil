@@ -33,8 +33,10 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _visibleLeavesCount = 5;
-  int _visibleToursCount = 5;
+  static const int _defaultLeavesCount = 5;
+  static const int _defaultToursCount = 5;
+  bool _isLeavesExpanded = false;
+  bool _isToursExpanded = false;
 
   void _checkReportingOfficers(UserModel user) {
     final ro = (user.reportingOfficer ?? '').trim().replaceAll(RegExp('^0+'), '');
@@ -219,22 +221,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
                 const SizedBox(height: 2),
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
-                    Flexible(
-                      child: Text(
-                        user?.name ?? 'MOIL Employee',
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 21,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: -0.3,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    Text(
+                      user?.name ?? 'MOIL Employee',
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: -0.3,
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
@@ -271,29 +271,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          // MOIL Official Logo Badge
-          Container(
-            width: 44,
-            height: 44,
-            padding: const EdgeInsets.all(5),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.cardBorder),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Image.asset(
-              'assets/images/moil_logo.png',
-              fit: BoxFit.contain,
-            ),
-          ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
 
           // Notifications Bell Button
           GestureDetector(
@@ -425,23 +403,28 @@ class _HomeScreenState extends State<HomeScreen> {
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.14),
+                      color: Colors.white.withOpacity(0.16),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.corporate_fare_rounded, color: Colors.white, size: 14),
-                        SizedBox(width: 6),
-                        Text(
+                        Image.asset(
+                          'assets/images/moil_logo.png',
+                          width: 18,
+                          height: 18,
+                          fit: BoxFit.contain,
+                        ),
+                        const SizedBox(width: 8),
+                        const Text(
                           'MOIL LIMITED',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 12,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: 0.2,
+                            letterSpacing: 0.3,
                           ),
                         ),
                       ],
@@ -478,11 +461,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       borderRadius: BorderRadius.circular(10),
                       onTap: () {
                         if (isWeb) {
-                          navCtrl.setSelectedIndex(1);
+                          navCtrl.setSelectedIndex(8);
                         } else {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const LeaveScreen()),
+                            MaterialPageRoute(builder: (_) => const LeaveScreen(initialTabIndex: 2)),
                           );
                         }
                       },
@@ -514,12 +497,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(10),
                       onTap: () {
+                        context.read<TourController>().setStartInApplyMode(true);
                         if (isWeb) {
                           navCtrl.setSelectedIndex(2);
                         } else {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const TourScreen()),
+                            MaterialPageRoute(builder: (_) => const TourScreen(initialApply: true)),
                           );
                         }
                       },
@@ -1016,7 +1000,9 @@ class _HomeScreenState extends State<HomeScreen> {
         final bTime = b.appliedOn ?? b.startDate;
         return bTime.compareTo(aTime);
       });
-    final leavesToShow = recentLeaves.take(_visibleLeavesCount).toList();
+    final leavesToShow = _isLeavesExpanded
+        ? recentLeaves
+        : recentLeaves.take(_defaultLeavesCount).toList();
 
     return Container(
       margin: const EdgeInsets.only(top: 22),
@@ -1103,16 +1089,21 @@ class _HomeScreenState extends State<HomeScreen> {
                       ))
                   .toList(),
             ),
-            if (recentLeaves.length > _visibleLeavesCount) ...[
+            if (recentLeaves.length > _defaultLeavesCount) ...[
               const SizedBox(height: 8),
               Center(
                 child: TextButton.icon(
-                  onPressed: () => setState(() => _visibleLeavesCount += 5),
-                  icon: const Icon(Icons.expand_more_rounded,
-                      size: 20, color: AppColors.primary),
-                  label: const Text(
-                    'Load More Leaves',
-                    style: TextStyle(
+                  onPressed: () => setState(() => _isLeavesExpanded = !_isLeavesExpanded),
+                  icon: Icon(
+                    _isLeavesExpanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 20,
+                    color: AppColors.primary,
+                  ),
+                  label: Text(
+                    _isLeavesExpanded ? 'View Less' : 'View More',
+                    style: const TextStyle(
                       color: AppColors.primary,
                       fontWeight: FontWeight.w700,
                       fontSize: 14,
@@ -1136,7 +1127,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final isWeb = MediaQuery.of(context).size.width > 800;
 
     final tours = tourController.tours;
-    final toursToShow = tours.take(_visibleToursCount).toList();
+    final toursToShow = _isToursExpanded
+        ? tours
+        : tours.take(_defaultToursCount).toList();
 
     return Container(
       margin: const EdgeInsets.only(top: 22),
@@ -1224,16 +1217,21 @@ class _HomeScreenState extends State<HomeScreen> {
                       ))
                   .toList(),
             ),
-            if (tours.length > _visibleToursCount) ...[
+            if (tours.length > _defaultToursCount) ...[
               const SizedBox(height: 8),
               Center(
                 child: TextButton.icon(
-                  onPressed: () => setState(() => _visibleToursCount += 5),
-                  icon: const Icon(Icons.expand_more_rounded,
-                      size: 20, color: AppColors.primary),
-                  label: const Text(
-                    'Load More Tours',
-                    style: TextStyle(
+                  onPressed: () => setState(() => _isToursExpanded = !_isToursExpanded),
+                  icon: Icon(
+                    _isToursExpanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 20,
+                    color: AppColors.primary,
+                  ),
+                  label: Text(
+                    _isToursExpanded ? 'View Less' : 'View More',
+                    style: const TextStyle(
                       color: AppColors.primary,
                       fontWeight: FontWeight.w700,
                       fontSize: 14,
@@ -1345,11 +1343,38 @@ class _HomeScreenState extends State<HomeScreen> {
         ? leave.approvalStatus!
         : leave.status;
 
-    final approver = (leave.approverName?.isNotEmpty == true &&
-            leave.approverName != '-' &&
-            leave.approverName != '0')
-        ? leave.approverName!
-        : _resolveOfficerName(leave.processor ?? leave.processor1);
+    final authUser = context.read<AuthController>().user;
+    final currentUserName = authUser?.name?.toLowerCase().trim() ?? '';
+    final currentUserEmpId = authUser?.employeeId?.replaceAll(RegExp('^0+'), '').trim() ?? '';
+
+    // Resolving Approving Officer 1 and Approving Officer 2
+    String l1Name = _resolveOfficerName(leave.processor);
+    if (l1Name == '-' || l1Name.isEmpty) {
+      l1Name = _resolveOfficerName(authUser?.reportingOfficerName ?? authUser?.reportingOfficer);
+    }
+    String l2Name = _resolveOfficerName(leave.processor1);
+    if (l2Name == '-' || l2Name.isEmpty) {
+      l2Name = _resolveOfficerName(authUser?.reportingOfficer1Name ?? authUser?.reportingOfficer1);
+    }
+
+    final hasL2 = l2Name.isNotEmpty && l2Name != '-' && l2Name != '0' && l2Name.toLowerCase() != l1Name.toLowerCase();
+
+    // Guard: approverName must NEVER be the applicant themselves
+    String activeApprover = '';
+    if (leave.approverName != null &&
+        leave.approverName!.isNotEmpty &&
+        leave.approverName != '-' &&
+        leave.approverName != '0') {
+      final appNameLower = leave.approverName!.toLowerCase().trim();
+      final isSelf = (currentUserName.isNotEmpty && (appNameLower == currentUserName || appNameLower.contains(currentUserName) || currentUserName.contains(appNameLower))) ||
+                     (currentUserEmpId.isNotEmpty && appNameLower == currentUserEmpId);
+      if (!isSelf) {
+        activeApprover = leave.approverName!;
+      }
+    }
+
+    final rawStatus = leave.status.toLowerCase().trim();
+    final isActioned = rawStatus.contains('approved') || rawStatus.contains('rejected') || rawStatus.contains('posted') || rawStatus.contains('pending l2') || rawStatus.contains('in process l2') || (leave.approvedOn != null);
 
     AppPopupDialog.show(
       context: context,
@@ -1408,52 +1433,67 @@ class _HomeScreenState extends State<HomeScreen> {
                   _buildPopupDetailRow('Absence Days', leave.used!)
                 else if (leave.absenceHours != null && leave.absenceHours! > 0)
                   _buildPopupDetailRow('Absence Hours', '${leave.absenceHours} hrs'),
-                if (approver != '-')
-                  _buildPopupDetailRow('Approving Officer', approver),
+                if (l1Name != '-' && l1Name.isNotEmpty)
+                  _buildPopupDetailRow('Approving Officer 1', l1Name),
+                if (hasL2)
+                  _buildPopupDetailRow('Approving Officer 2', l2Name),
+                if (isActioned && activeApprover.isNotEmpty && activeApprover != '-' && activeApprover != l1Name && activeApprover != l2Name)
+                  _buildPopupDetailRow('Actioned By', activeApprover),
                 if (leave.appliedOn != null)
                   _buildPopupDetailRow(
                     'Applied On',
                     DateFormat('dd MMM yyyy, hh:mm a').format(leave.appliedOn!.toLocal()),
                   ),
-                if (leave.approvedOn != null)
+                if (isActioned && leave.approvedOn != null)
                   _buildPopupDetailRow(
                     'Actioned On',
                     DateFormat('dd MMM yyyy, hh:mm a').format(leave.approvedOn!.toLocal()),
+                  )
+                else if (!isActioned)
+                  _buildPopupDetailRow(
+                    'Actioned On',
+                    'Pending Action',
+                    valueColor: const Color(0xFFD97706),
                   ),
 
-                // Reason Box
-                if (leave.reason != null &&
-                    leave.reason!.trim().isNotEmpty &&
-                    leave.reason != 'N/A') ...[
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Reason for Leave:',
+                // Reason / Notes Box
+                const SizedBox(height: 10),
+                const Text(
+                  'Reason / Notes:',
+                  style: TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Text(
+                    (leave.reason != null &&
+                            leave.reason!.trim().isNotEmpty &&
+                            leave.reason!.trim().toLowerCase() != 'null')
+                        ? leave.reason!.trim()
+                        : 'N/A',
                     style: TextStyle(
-                      color: Color(0xFF64748B),
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
+                      color: (leave.reason != null &&
+                              leave.reason!.trim().isNotEmpty &&
+                              leave.reason!.trim() != 'N/A' &&
+                              leave.reason!.trim().toLowerCase() != 'null')
+                          ? AppColors.textPrimary
+                          : AppColors.textSecondary,
+                      fontSize: 13,
+                      height: 1.4,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Text(
-                      leave.reason!.trim(),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                        height: 1.4,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
 
                 // Remarks Box
                 if (leave.remarks != null &&
@@ -1509,15 +1549,47 @@ class _HomeScreenState extends State<HomeScreen> {
         ? tour.approvalStatus!
         : tour.status;
 
-    final approver = (tour.approverName?.isNotEmpty == true &&
-            tour.approverName != '-' &&
-            tour.approverName != '0')
-        ? tour.approverName!
-        : (tour.reportingOfficerName?.isNotEmpty == true &&
-                tour.reportingOfficerName != '-' &&
-                tour.reportingOfficerName != '0')
-            ? tour.reportingOfficerName!
-            : _resolveOfficerName(tour.reportingOfficer ?? tour.processor);
+    final authUser = context.read<AuthController>().user;
+    final currentUserName = authUser?.name?.toLowerCase().trim() ?? '';
+    final currentUserEmpId = authUser?.employeeId?.replaceAll(RegExp('^0+'), '').trim() ?? '';
+
+    // Resolving Approving Officer 1 and Approving Officer 2
+    String l1Name = (tour.reportingOfficerName?.isNotEmpty == true &&
+            tour.reportingOfficerName != '-' &&
+            tour.reportingOfficerName != '0')
+        ? tour.reportingOfficerName!
+        : _resolveOfficerName(tour.reportingOfficer ?? tour.processor);
+    if (l1Name == '-' || l1Name.isEmpty) {
+      l1Name = _resolveOfficerName(authUser?.reportingOfficerName ?? authUser?.reportingOfficer);
+    }
+
+    String l2Name = (tour.reportingOfficer1Name?.isNotEmpty == true &&
+            tour.reportingOfficer1Name != '-' &&
+            tour.reportingOfficer1Name != '0')
+        ? tour.reportingOfficer1Name!
+        : _resolveOfficerName(tour.reportingOfficer1);
+    if (l2Name == '-' || l2Name.isEmpty) {
+      l2Name = _resolveOfficerName(authUser?.reportingOfficer1Name ?? authUser?.reportingOfficer1);
+    }
+
+    final hasL2 = l2Name.isNotEmpty && l2Name != '-' && l2Name != '0' && l2Name.toLowerCase() != l1Name.toLowerCase();
+
+    // Guard: approverName must NEVER be the applicant themselves
+    String activeApprover = '';
+    if (tour.approverName != null &&
+        tour.approverName!.isNotEmpty &&
+        tour.approverName != '-' &&
+        tour.approverName != '0') {
+      final appNameLower = tour.approverName!.toLowerCase().trim();
+      final isSelf = (currentUserName.isNotEmpty && (appNameLower == currentUserName || appNameLower.contains(currentUserName) || currentUserName.contains(appNameLower))) ||
+                     (currentUserEmpId.isNotEmpty && appNameLower == currentUserEmpId);
+      if (!isSelf) {
+        activeApprover = tour.approverName!;
+      }
+    }
+
+    final rawStatus = status.toLowerCase().trim();
+    final isActioned = rawStatus.contains('approved') || rawStatus.contains('rejected') || rawStatus.contains('posted');
 
     final destination =
         tour.destination.isNotEmpty ? tour.destination : 'Tour Travel';
@@ -1587,17 +1659,27 @@ class _HomeScreenState extends State<HomeScreen> {
                     '₹${tour.advances.toStringAsFixed(2)}',
                     valueColor: const Color(0xFF0284C7),
                   ),
-                if (approver != '-')
-                  _buildPopupDetailRow('Approving Officer', approver),
+                if (l1Name != '-' && l1Name.isNotEmpty)
+                  _buildPopupDetailRow('Approving Officer 1', l1Name),
+                if (hasL2)
+                  _buildPopupDetailRow('Approving Officer 2', l2Name),
+                if (isActioned && activeApprover.isNotEmpty && activeApprover != '-' && activeApprover != l1Name && activeApprover != l2Name)
+                  _buildPopupDetailRow('Actioned By', activeApprover),
                 if (tour.appliedOn != null)
                   _buildPopupDetailRow(
                     'Applied On',
                     DateFormat('dd MMM yyyy, hh:mm a').format(tour.appliedOn!.toLocal()),
                   ),
-                if (tour.approvedOn != null)
+                if (isActioned && tour.approvedOn != null)
                   _buildPopupDetailRow(
                     'Actioned On',
                     DateFormat('dd MMM yyyy, hh:mm a').format(tour.approvedOn!.toLocal()),
+                  )
+                else if (!isActioned)
+                  _buildPopupDetailRow(
+                    'Actioned On',
+                    'Pending Action',
+                    valueColor: const Color(0xFFD97706),
                   ),
 
                 // Travel Purpose Box

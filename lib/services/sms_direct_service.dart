@@ -11,7 +11,7 @@ class SmsDirectService {
   static const String authUsername = 'managesms';
   static const String authPassword = 'f9e5f1dbcb1d155c505be2b925b32ac9237a3e8d';
 
-  static const String defaultMobile = '9503864429';
+  static const String defaultMobile = '';
   static const String senderId = 'MOILHO';
 
   static String? _cachedToken;
@@ -72,9 +72,14 @@ class SmsDirectService {
     return null;
   }
 
-  /// Helper to sanitize and resolve mobile number, defaulting to 9503864429
-  static String resolveMobile(String? mobileNumber) {
-    return defaultMobile;
+  /// Helper to sanitize and resolve actual 10-digit mobile number
+  static String? resolveMobile(String? mobileNumber) {
+    if (mobileNumber == null || mobileNumber.trim().isEmpty) return null;
+    final digits = mobileNumber.replaceAll(RegExp(r'\D'), '');
+    if (digits.length == 10) return digits;
+    if (digits.length > 10 && digits.startsWith('91')) return digits.substring(digits.length - 10);
+    if (digits.length >= 10) return digits.substring(digits.length - 10);
+    return digits.isNotEmpty ? digits : null;
   }
 
   /// Direct SMS dispatch directly to MyVI API, or via proxy on Web
@@ -84,6 +89,12 @@ class SmsDirectService {
     String? mobileNumber,
   }) async {
     final targetPhone = resolveMobile(mobileNumber);
+    if (targetPhone == null || targetPhone.isEmpty) {
+      if (kDebugMode) {
+        debugPrint('[SMS Direct Service] No valid mobile number provided. Skipping SMS.');
+      }
+      return false;
+    }
 
     if (kIsWeb) {
       try {

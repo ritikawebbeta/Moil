@@ -179,6 +179,7 @@ class ApiClient {
   }
 
   static void _logResponse(Uri url, http.Response response) {
+    if (!kDebugMode) return;
     print('==================== [API RESPONSE] ====================');
     print('🔗 URL: $url');
     print('📊 Status Code: ${response.statusCode}');

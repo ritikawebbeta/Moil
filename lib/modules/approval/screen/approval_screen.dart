@@ -486,7 +486,14 @@ class _LeaveApprovalCardState extends State<_LeaveApprovalCard> {
             value: '${DateFormat('dd-MM-yyyy').format(widget.leave.startDate)} – ${DateFormat('dd-MM-yyyy').format(widget.leave.endDate)}',
           ),
           InfoRow(label: 'Type', value: widget.leave.duration),
-          if (widget.leave.reason != null) InfoRow(label: 'Reason', value: widget.leave.reason!),
+          InfoRow(
+            label: 'Reason / Note',
+            value: (widget.leave.reason != null &&
+                    widget.leave.reason!.trim().isNotEmpty &&
+                    widget.leave.reason!.trim().toLowerCase() != 'null')
+                ? widget.leave.reason!.trim()
+                : 'N/A',
+          ),
           const SizedBox(height: 14),
           const Divider(color: AppColors.cardBorder),
           const SizedBox(height: 10),

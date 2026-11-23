@@ -93,7 +93,8 @@ String _formatTourWorkflowStatus(TourModel tour) {
 }
 
 class TourScreen extends StatefulWidget {
-  const TourScreen({super.key});
+  final bool initialApply;
+  const TourScreen({super.key, this.initialApply = false});
 
   @override
   State<TourScreen> createState() => _TourScreenState();
@@ -120,7 +121,9 @@ class _TourScreenState extends State<TourScreen>
   @override
   void initState() {
     super.initState();
+    _isApplying = widget.initialApply || context.read<TourController>().consumeStartInApplyMode();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final auth = context.read<AuthController>();
       final user = auth.user;
       if (user != null) {
@@ -147,6 +150,12 @@ class _TourScreenState extends State<TourScreen>
       }
       _lastIsReportingOfficer = isRep;
       _tabController = TabController(length: isRep ? 7 : 6, vsync: this);
+    }
+
+    final tourCtrl = context.read<TourController>();
+    if (tourCtrl.consumeStartInApplyMode()) {
+      _isApplying = true;
+      _editingTour = null;
     }
   }
 

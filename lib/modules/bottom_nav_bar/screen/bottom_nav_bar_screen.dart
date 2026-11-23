@@ -66,6 +66,7 @@ class _BottomNavBarScreenState extends State<BottomNavBarScreen> {
 
     if (confirmed == true && context.mounted) {
       context.read<AuthController>().logout();
+      context.read<BottomNavBarController>().reset();
       Navigator.pushReplacementNamed(context, '/login');
     }
   }
