@@ -145,10 +145,29 @@ class EmployeeModel {
       nominees: (json['nominees'] as List?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? [],
       serviceHistory: (json['serviceHistory'] as List?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? [],
       familyMembers: (json['familyMembers'] as List?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? [],
-      bankAcc: json['bankAcc']?.toString() ?? 'N/A',
-      bankKey: json['bankKey']?.toString() ?? 'N/A',
-      payscale: json['payscale']?.toString() ?? 'N/A',
-      fb: json['fb']?.toString() ?? 'N/A',
+      bankAcc: json['bankAcc']?.toString() ?? json['bank_account_number']?.toString() ?? json['bank_account_no']?.toString() ?? json['bank_acc']?.toString() ?? 'N/A',
+      bankKey: json['bankKey']?.toString() ?? json['bank_key']?.toString() ?? json['ifsc_code']?.toString() ?? json['bank_name']?.toString() ?? 'N/A',
+      payscale: json['payscale']?.toString() ?? json['pay_scale']?.toString() ?? (() {
+        if (json['serviceHistory'] is List && (json['serviceHistory'] as List).isNotEmpty) {
+          for (var s in (json['serviceHistory'] as List).reversed) {
+            if (s is Map && s['payscale'] != null && s['payscale'].toString().trim().isNotEmpty && s['payscale'].toString().trim() != 'N/A') {
+              return s['payscale'].toString().trim();
+            }
+          }
+        }
+        return 'N/A';
+      })(),
+      fb: json['fb']?.toString() ?? (() {
+        if (json['nominees'] is List) {
+          for (var n in (json['nominees'] as List)) {
+            if (n is Map) {
+              final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+              if (b == 'fb') return n['name']?.toString() ?? 'N/A';
+            }
+          }
+        }
+        return 'N/A';
+      })(),
       permanentAddress: json['permanentAddress']?.toString() ?? json['permanent_address']?.toString() ?? 'N/A',
       temporaryAddress: json['temporaryAddress']?.toString() ?? json['temporary_address']?.toString() ?? 'N/A',
       emergencyAddress: json['currentAddress']?.toString() ?? json['emergencyAddress']?.toString() ?? json['emergency_address']?.toString() ?? 'N/A',
@@ -257,8 +276,72 @@ class EmployeeModel {
       'familyMembers': familyMembers,
       'bankAcc': bankAcc,
       'bankKey': bankKey,
-      'payscale': payscale,
-      'fb': fb,
+      'payscale': (payscale != 'N/A' && payscale.isNotEmpty) ? payscale : (() {
+        for (var s in serviceHistory.reversed) {
+          final ps = (s['payscale'] ?? '').toString().trim();
+          if (ps.isNotEmpty && ps != 'N/A') return ps;
+        }
+        return 'N/A';
+      })(),
+      'fb': (fb != 'N/A' && fb.isNotEmpty) ? fb : (() {
+        for (var n in nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b == 'fb') return n['name']?.toString() ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'nomGratuity': (() {
+        for (var n in nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b.contains('gratuity')) return n['name'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'nomGratuityRel': (() {
+        for (var n in nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b.contains('gratuity')) return n['relation'] ?? n['relationship'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'nomPf': (() {
+        for (var n in nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b == 'pf' || b.contains('provident')) return n['name'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'nomPfRel': (() {
+        for (var n in nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b == 'pf' || b.contains('provident')) return n['relation'] ?? n['relationship'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'nomPension': (() {
+        for (var n in nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b.contains('pension')) return n['name'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'nomPensionRel': (() {
+        for (var n in nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b.contains('pension')) return n['relation'] ?? n['relationship'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'spouseDob': (() {
+        for (var n in nominees) {
+          final rel = (n['relation'] ?? n['relationship'] ?? '').toString().trim().toLowerCase();
+          final d = (n['dob'] ?? n['dateOfBirth'] ?? '').toString().trim();
+          if ((rel == 'wife' || rel == 'spouse' || rel == 'husband') && d.isNotEmpty && d != 'N/A') {
+            return d;
+          }
+        }
+        return 'N/A';
+      })(),
     };
   }
 

@@ -28,7 +28,7 @@ import '../../payslip/screen/payslip_screen.dart';
 import '../../holiday/screen/holiday_screen.dart';
 import '../../approval/screen/approval_screen.dart';
 import '../../../model/user_model.dart';
-import '../../../services/force_update_service.dart';
+// import '../../../services/force_update_service.dart';
 
 class BottomNavBarScreen extends StatefulWidget {
   const BottomNavBarScreen({super.key});
@@ -45,11 +45,11 @@ class _BottomNavBarScreenState extends State<BottomNavBarScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ForceUpdateService.checkForUpdate(context);
-      }
-    });
+    // WidgetsBinding.instance.addPostFrameCallback((_) {
+    //   if (mounted) {
+    //     ForceUpdateService.checkForUpdate(context);
+    //   }
+    // });
   }
 
   void _showLogoutConfirmation(BuildContext context) async {

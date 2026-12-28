@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../utils/app_colors.dart';
 import '../../../widgets/app_widgets.dart';
-import '../../../services/force_update_service.dart';
+// import '../../../services/force_update_service.dart';
 import '../controller/auth_controller.dart';
 
 class MoilLogoPainter extends CustomPainter {
@@ -113,17 +113,20 @@ class _LoginScreenState extends State<LoginScreen>
       // _passwordController.text = "BLTPM3281J2";
 
       //B.C.N. Gautam
-      //    _employeeIdController.text = "4428";
+      // _employeeIdController.text = "4428";
       // _passwordController.text = "Zinit\$1234";
 
       //Rakesh Tumane
-         _employeeIdController.text = "16194";
-      _passwordController.text = "ACEPT4553B2";
+      //    _employeeIdController.text = "16194";
+      // _passwordController.text = "ACEPT4553B2";
 
       //446
       
-      // _employeeIdController.text = "446";
-      // _passwordController.text = "ADIPT5111G2";
+      _employeeIdController.text = "446";
+      _passwordController.text = "ADIPT5111G2";
+      // _employeeIdController.text = "4976";
+      // _passwordController.text = "Kiya@270617";
+    
     }
     _animController = AnimationController(
       vsync: this,
@@ -138,11 +141,11 @@ class _LoginScreenState extends State<LoginScreen>
     );
     _animController.forward();
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ForceUpdateService.checkForUpdate(context);
-      }
-    });
+    // WidgetsBinding.instance.addPostFrameCallback((_) {
+    //   if (mounted) {
+    //     ForceUpdateService.checkForUpdate(context);
+    //   }
+    // });
   }
 
   @override

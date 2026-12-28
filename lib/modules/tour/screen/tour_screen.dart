@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -1582,6 +1581,12 @@ class _ApplyTourTab extends StatefulWidget {
   State<_ApplyTourTab> createState() => _ApplyTourTabState();
 }
 
+class TourAttachmentItem {
+  final String name;
+  final int size;
+  TourAttachmentItem({required this.name, required this.size});
+}
+
 class _ApplyTourTabState extends State<_ApplyTourTab> {
   final _formKey = GlobalKey<FormState>();
   int _currentStep = 1; // 1 = General Data, 2 = Review, 3 = Completed
@@ -1633,7 +1638,7 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
   bool _privateCar = false;
 
   bool _isSubmitting = false;
-  List<PlatformFile> _attachments = [];
+  List<TourAttachmentItem> _attachments = [];
 
   @override
   void initState() {
@@ -1912,17 +1917,13 @@ class _ApplyTourTabState extends State<_ApplyTourTab> {
                       ),
                     const SizedBox(height: 12),
                     ElevatedButton.icon(
-                      onPressed: () async {
-                        final result = await FilePicker.platform.pickFiles(
-                          type: FileType.any,
-                          allowMultiple: true,
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Document attachments can be submitted directly with physical tour vouchers or via SAP portal.'),
+                            backgroundColor: AppColors.primary,
+                          ),
                         );
-                        if (result != null) {
-                          setState(() {
-                            _attachments.addAll(result.files);
-                          });
-                          setDialogState(() {}); // rebuild dialog
-                        }
                       },
                       icon: const Icon(Icons.add, color: Colors.white),
                       label: const Text('Add Document'),

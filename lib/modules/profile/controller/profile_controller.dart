@@ -68,6 +68,16 @@ class ProfileController extends ChangeNotifier {
           if (cleanMyId.isEmpty || cleanMyId == cleanParamId) {
             _employee = model;
           }
+
+          final rawMap = model.toRawMap();
+          final existingIdx = rawEmployees.indexWhere(
+            (e) => (e['empNo'] ?? '').toString().trim().replaceAll(RegExp('^0+'), '') == cleanParamId,
+          );
+          if (existingIdx >= 0) {
+            rawEmployees[existingIdx] = rawMap;
+          } else {
+            rawEmployees.add(rawMap);
+          }
         }
       }
     } catch (e) {

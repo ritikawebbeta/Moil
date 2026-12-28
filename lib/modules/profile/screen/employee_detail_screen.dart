@@ -408,17 +408,26 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
           ? emp.presentGrade
           : (raw['subgroupText'] ?? raw['subgroup'] ?? 'N/A'),
       'position': raw['position'] ?? emp.designation,
-      'seniority': raw['seniority'] ?? 'N/A',
-      'payscale': raw['payscale'] ?? 'N/A',
+      'seniority': (raw['seniority'] != null && raw['seniority'] != 'N/A') ? raw['seniority'] : 'N/A',
+      'payscale': (() {
+        final r = (raw['payscale'] ?? '').toString().trim();
+        if (r.isNotEmpty && r != 'N/A') return r;
+        if (emp.payscale != 'N/A' && emp.payscale.trim().isNotEmpty) return emp.payscale;
+        for (var s in emp.serviceHistory.reversed) {
+          final ps = (s['payscale'] ?? '').toString().trim();
+          if (ps.isNotEmpty && ps != 'N/A') return ps;
+        }
+        return 'N/A';
+      })(),
       'dept': raw['dept'] ?? emp.department,
       'subarea': raw['subarea'] ?? emp.presentPlaceOfPosting,
       'gender': raw['gender'] ?? emp.gender,
       'dob': _formatRawDate(raw['dob'] ?? emp.dateOfBirth),
-      'qual': (emp.qualification.toString().trim().isNotEmpty && emp.qualification != 'N/A') ? emp.qualification : (raw['qual']?.toString() ?? 'N/A'),
+      'qual': (emp.qualification.trim().isNotEmpty && emp.qualification != 'N/A') ? emp.qualification : (raw['qual']?.toString() ?? 'N/A'),
       'basic': raw['basic'] ?? emp.basicSalary,
       'apptDate': _formatRawDate(raw['apptDate'] ?? emp.joinDate),
       'dosl': _formatRawDate(
-        (emp.dosl != null && emp.dosl != 'N/A' && emp.dosl.toString().trim().isNotEmpty)
+        (emp.dosl != 'N/A' && emp.dosl.trim().isNotEmpty)
             ? emp.dosl
             : (raw['dosl'] ?? emp.lastPromotionDate),
       ),
@@ -427,14 +436,23 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
       'caste': raw['caste'] ?? emp.category,
       'marital': maritalVal.isNotEmpty ? maritalVal : 'N/A',
       'mobile': raw['mobile'] ?? emp.mobileNumber,
-      'email': (emp.email.toString().trim().isNotEmpty && emp.email != 'N/A') ? emp.email : (raw['email']?.toString() ?? 'N/A'),
+      'email': (emp.email.trim().isNotEmpty && emp.email != 'N/A') ? emp.email : (raw['email']?.toString() ?? 'N/A'),
       'voter': raw['voter'] ?? 'N/A',
-      'uan': (emp.uanNo.toString().trim().isNotEmpty && emp.uanNo != 'N/A') ? emp.uanNo : (raw['uan']?.toString() ?? 'N/A'),
+      'uan': (emp.uanNo.trim().isNotEmpty && emp.uanNo != 'N/A') ? emp.uanNo : (raw['uan']?.toString() ?? 'N/A'),
       'pension': raw['pension'] ?? emp.pensionNo,
       'passport': raw['passport'] ?? 'N/A',
       'pan': raw['pan'] ?? emp.panNo,
       'gratuity': raw['gratuity'] ?? 'N/A',
-      'fb': raw['fb'] ?? 'N/A',
+      'fb': (() {
+        final r = (raw['fb'] ?? '').toString().trim();
+        if (r.isNotEmpty && r != 'N/A') return r;
+        if (emp.fb != 'N/A' && emp.fb.trim().isNotEmpty) return emp.fb;
+        for (var n in emp.nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b == 'fb') return n['name'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
       'dl': raw['dl'] ?? 'N/A',
       'aadhar': raw['aadhar'] ?? emp.aadhaarNo,
       'blood': raw['blood'] ?? emp.bloodGroup,
@@ -454,18 +472,66 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
       'pensionPf': raw['pensionPf'] ?? 'N/A',
       'purchasePrice': raw['purchasePrice'] ?? 'N/A',
       'fileNo': raw['fileNo'] ?? 'N/A',
-      'bankKey': raw['bankKey'] ?? 'N/A',
-      'bankAcc': raw['bankAcc'] ?? 'N/A',
-      'nomGratuity': raw['nomGratuity'] ?? 'N/A',
-      'nomGratuityRel': raw['nomGratuityRel'] ?? 'N/A',
-      'nomPf': raw['nomPf'] ?? 'N/A',
-      'nomPfRel': raw['nomPfRel'] ?? 'N/A',
-      'nomPension': raw['nomPension'] ?? 'N/A',
-      'nomPensionRel': raw['nomPensionRel'] ?? 'N/A',
+      'bankKey': (emp.bankKey != 'N/A' && emp.bankKey.isNotEmpty) ? emp.bankKey : (raw['bankKey'] ?? 'N/A'),
+      'bankAcc': (emp.bankAcc != 'N/A' && emp.bankAcc.isNotEmpty) ? emp.bankAcc : (raw['bankAcc'] ?? 'N/A'),
+      'nomGratuity': (() {
+        final r = (raw['nomGratuity'] ?? '').toString().trim();
+        if (r.isNotEmpty && r != 'N/A') return r;
+        for (var n in emp.nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b.contains('gratuity')) return n['name'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'nomGratuityRel': (() {
+        final r = (raw['nomGratuityRel'] ?? '').toString().trim();
+        if (r.isNotEmpty && r != 'N/A') return r;
+        for (var n in emp.nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b.contains('gratuity')) return n['relation'] ?? n['relationship'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'nomPf': (() {
+        final r = (raw['nomPf'] ?? '').toString().trim();
+        if (r.isNotEmpty && r != 'N/A') return r;
+        for (var n in emp.nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b == 'pf' || b.contains('provident')) return n['name'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'nomPfRel': (() {
+        final r = (raw['nomPfRel'] ?? '').toString().trim();
+        if (r.isNotEmpty && r != 'N/A') return r;
+        for (var n in emp.nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b == 'pf' || b.contains('provident')) return n['relation'] ?? n['relationship'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'nomPension': (() {
+        final r = (raw['nomPension'] ?? '').toString().trim();
+        if (r.isNotEmpty && r != 'N/A') return r;
+        for (var n in emp.nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b.contains('pension')) return n['name'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
+      'nomPensionRel': (() {
+        final r = (raw['nomPensionRel'] ?? '').toString().trim();
+        if (r.isNotEmpty && r != 'N/A') return r;
+        for (var n in emp.nominees) {
+          final b = (n['benefit'] ?? n['benefitType'] ?? '').toString().toLowerCase();
+          if (b.contains('pension')) return n['relation'] ?? n['relationship'] ?? 'N/A';
+        }
+        return 'N/A';
+      })(),
       'permAddress': (() {
         final val = (emp.permanentAddress.trim().isNotEmpty && emp.permanentAddress != 'N/A')
             ? emp.permanentAddress
-            : (raw['permanentAddress'] ?? raw['permAddress'] ?? raw['address'] ?? emp.address ?? '').toString().trim();
+            : (raw['permanentAddress'] ?? raw['permAddress'] ?? raw['address'] ?? emp.address).toString().trim();
         return (val.isEmpty || val == 'N/A') ? 'Flat No. 102, Plot No. 37/38, Vandana Mension, Surana Layout, Anant Nagar Nagpur 440013' : val;
       }()),
       'tempAddress': (() {
@@ -481,7 +547,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
         return (val.isEmpty || val == 'N/A') ? 'Moil Bhawan Katol Road Nagpur 440013' : val;
       }()),
       'spouse': (() {
-        if (emp.familyMembers != null && emp.familyMembers.isNotEmpty) {
+        if (emp.familyMembers.isNotEmpty) {
           for (var f in emp.familyMembers) {
             final rel = (f['relation'] ?? '').toString().trim().toLowerCase();
             final memName = (f['name'] ?? '').toString().trim();
@@ -490,14 +556,32 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
             }
           }
         }
-        if (emp.fatherSpouseName != null && emp.fatherSpouseName.toString().trim().isNotEmpty && emp.fatherSpouseName != 'N/A') {
+        if (emp.fatherSpouseName.trim().isNotEmpty && emp.fatherSpouseName != 'N/A') {
           return emp.fatherSpouseName;
         }
         final rawSpouse = (raw['spouse'] ?? '').toString().trim();
         if (rawSpouse.isNotEmpty && rawSpouse != 'N/A') return rawSpouse;
+        for (var n in emp.nominees) {
+          final rel = (n['relation'] ?? n['relationship'] ?? '').toString().trim().toLowerCase();
+          final memName = (n['name'] ?? '').toString().trim();
+          if ((rel == 'wife' || rel == 'spouse' || rel == 'husband') && memName.isNotEmpty && memName != 'N/A') {
+            return memName;
+          }
+        }
         return raw['father'] ?? 'N/A';
       })(),
-      'spouseDob': _formatRawDate(raw['spouseDob']),
+      'spouseDob': (() {
+        final rDob = (raw['spouseDob'] ?? '').toString().trim();
+        if (rDob.isNotEmpty && rDob != 'N/A') return _formatRawDate(rDob);
+        for (var n in emp.nominees) {
+          final rel = (n['relation'] ?? n['relationship'] ?? '').toString().trim().toLowerCase();
+          final d = (n['dob'] ?? n['dateOfBirth'] ?? '').toString().trim();
+          if ((rel == 'wife' || rel == 'spouse' || rel == 'husband') && d.isNotEmpty && d != 'N/A') {
+            return _formatRawDate(d);
+          }
+        }
+        return 'N/A';
+      })(),
       'child1': raw['child1'] ?? 'N/A',
       'childDob1': _formatRawDate(raw['childDob1']),
       'child2': raw['child2'] ?? 'N/A',
@@ -539,7 +623,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
           'name': data['spouse'],
           'relation': 'Spouse',
           'dob': data['spouseDob'],
-          'gender': 'Female',
+          'gender': (data['gender'] == 'Male' ? 'Female' : 'Male'),
           'age': _calculateAgeFromStr(data['spouseDob']),
         });
       }
